@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.7"
+#define FW_VERSION "0.1.8"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -221,6 +221,9 @@ static void publishGesture(uint8_t i, const char *ev) {
   const String t = String(gBase) + "/" + chId(i) + "/event/" + ev;
   const String p = String("{\"event_type\":\"") + ev + "\"}";
   mqtt.publish(t.c_str(), p.c_str(), false);
+  // Sammel-Topic für die xtreme-house-Integration: <Modul>/event mit {"ch":3,"event_type":"single"}
+  const String all = String("{\"ch\":") + (i + 1) + ",\"event_type\":\"" + ev + "\"}";
+  mqtt.publish((String(gBase) + "/event").c_str(), all.c_str(), false);
 }
 
 // Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen; danach Tastenmuster auswerten
