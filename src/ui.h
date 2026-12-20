@@ -138,9 +138,9 @@ de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
  sprache:"Sprache",design:"Design",auto:"Auto",hell:"Hell",dunkel:"Dunkel",
  stundenSek:"s",offline:"Gerät nicht erreichbar",
  hinweisKanal:"Ein Rollladen nutzt den folgenden Kanal als Zu-Eingang.",
- hinweisLz:"Laufzeit bei Rollläden sowie Summer und Türöffner.",
+ 
  netzHinweis:"Änderungen am WLAN oder MQTT starten das Gerät neu.",
- ausEin:"AUS",taster:"Taster",zuEingang:"Zu-Eingang",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
+ ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
  einstellungenSp:"Einstellungen"
 },
 en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
@@ -163,15 +163,15 @@ en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all swit
  sprache:"Language",design:"Theme",auto:"Auto",hell:"Light",dunkel:"Dark",
  stundenSek:"s",offline:"Device not reachable",
  hinweisKanal:"A blind uses the next channel as its close input.",
- hinweisLz:"Run time for blinds, buzzers and door openers.",
+ 
  netzHinweis:"Changing Wi-Fi or MQTT restarts the device.",
- ausEin:"OFF",taster:"Button",zuEingang:"Close input",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
+ ausEin:"OFF",haltezeit:"Hold time (ms)",langdruck:"Long press triggers",langNachZeit:"after hold time",langLoslassen:"on release",zweiTaster:"2 buttons",einTaster:"1 button",einzel:"Single",mehrfach:"Multi",art:"Kind",bedienung:"Operation",taster:"Button",zuEingang:"Close input",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
  einstellungenSp:"Settings"
 }};
 
 var LANG=localStorage.getItem("r16lang")||((navigator.language||"de").slice(0,2)==="de"?"de":"en");
 var THEME=localStorage.getItem("r16theme")||"auto";
-var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgOrt="", cfgMRoom="", cfgMOwn=false;
+var view="relais", timer=null, cfgDraft=null, cfgNet=null, cfgSnapshot=null, cfgOrt="", cfgMRoom="", cfgMOwn=false, cfgHold=800, cfgLongRel=false;
 
 function t(k){var d=TX[LANG]||TX.de;return d[k]!==undefined?d[k]:(TX.de[k]||k);}
 function gname(g){var e=GW[g];return e?(LANG==="en"?e[1]:e[0]):"?";}
@@ -243,7 +243,7 @@ function renderRelais(){
         html+='<div class="grid">';
         items.forEach(function(x){
           var c=x.c,n=x.i+1;
-          var kind=c.occ?t("zuEingang"):(c.rl?t("rollladenAuf"):(c.t===3?t("taster"):t("schalter")));
+          var kind=c.occ?t("zuEingang"):(c.t===2?t("rollladenAuf"):((c.t===3||c.t===4||c.t===5)?t("taster"):t("schalter")));
           html+='<div class="card"><div class="row"><div style="flex:1;min-width:0"><h3>'+esc(c.n)+'</h3><div class="kind">'+esc(gname(c.g))+' · '+t("kanal")+' '+n+' · '+esc(kind)+'</div></div>'+
             '<div class="state'+(c.on?' on':'')+'">'+esc(c.on?t("aktiv"):t("inaktiv"))+'</div></div></div>';
         });
@@ -261,7 +261,7 @@ function renderRelais(){
 
 // ---------- Konfiguration
 function renderKonfig(){
-  $("view").innerHTML='<h1>'+t("konfig")+'</h1><p class="sub">'+t("hinweisKanal")+' '+t("hinweisLz")+'</p><div id="kbody"><div class="empty">…</div></div>'+
+  $("view").innerHTML='<h1>'+t("konfig")+'</h1><p class="sub">'+t("hinweisKanal")+'</p><div id="kbody"><div class="empty">…</div></div>'+
     '<div class="section"><h2>'+t("sicherung")+'</h2><div class="card stack">'+
     '<div><label for="xpass">'+t("passLabel")+'</label><input id="xpass" type="password" autocomplete="new-password"><div class="hint">'+esc(t("passHint"))+'</div></div>'+
     '<label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px"><input id="xsec" type="checkbox" style="width:auto"> '+esc(t("expSec"))+'</label>'+
@@ -276,7 +276,8 @@ function renderKonfig(){
     cfgOrt=c.name||"";
     cfgMRoom=c.groom||"";
     cfgMOwn=false;
-    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,lz:x.lz,lzz:x.lzz,r:x.r||""};});
+    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,r:x.r||""};});
+    cfgHold=c.hold||800;cfgLongRel=!!c.longRelease;
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
   }).catch(function(){$("kbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
@@ -292,39 +293,40 @@ function roomOpts(cur,own){
   return o+'<option value="__own"'+(isOwn?' selected':'')+'>'+esc(t("raumEigen"))+'</option>';
 }
 
+function artOf(tp){return tp===2||tp===5?2:(tp===3||tp===4?3:tp);}
 function drawKonfig(){
   var d=derive(cfgDraft.map(function(x){return {t:x.t,g:x.g};}));
-  var typeNames=[t("aus"),t("schalter"),t("rollladen"),t("taster")];
-  var html='<div class="stack">';
+  var artNames=[t("aus"),t("schalter"),t("rollladen"),t("taster")];
+  var html='<div class="card" style="margin-bottom:14px"><div class="fields">'+
+    '<div><label for="hold">'+t("haltezeit")+'</label><input id="hold" type="number" min="100" max="5000" step="50" value="'+cfgHold+'"></div>'+
+    '<div><label for="longrel">'+t("langdruck")+'</label><select id="longrel">'+
+    '<option value="0"'+(cfgLongRel?'':' selected')+'>'+t("langNachZeit")+'</option>'+
+    '<option value="1"'+(cfgLongRel?' selected':'')+'>'+t("langLoslassen")+'</option></select></div></div></div>';
+  html+='<div class="stack">';
   cfgDraft.forEach(function(c,i){
     var off=d.occ[i];
-    var isSum=!off&&(c.t===1||c.t===3)&&(c.g===13||c.g===14);
-    var showLz=d.roll[i]||isSum;
+    var art=artOf(c.t);
     html+='<div class="card chan'+(c.t===0&&!off?' off':'')+'">'+
       '<div class="chan-head"><div class="num">'+(i+1)+'</div><div class="kind" style="flex:1">'+t("kanal")+' '+(i+1)+(off?' · '+esc(t("zuEingang")):'')+'</div></div>';
     if(!off){
       html+='<div class="seg" role="radiogroup">';
-      [0,1,2,3].forEach(function(k){html+='<button type="button" data-cfg="t" data-i="'+i+'" data-val="'+k+'" class="'+(c.t===k?"on":"")+'">'+esc(typeNames[k])+'</button>';});
+      [0,1,2,3].forEach(function(k){html+='<button type="button" data-cfg="art" data-i="'+i+'" data-val="'+k+'" class="'+(art===k?"on":"")+'">'+esc(artNames[k])+'</button>';});
       html+='</div>';
+      if(art===2||art===3){
+        var opts=art===2?[[2,t("zweiTaster")],[5,t("einTaster")]]:[[3,t("einzel")],[4,t("mehrfach")]];
+        html+='<div class="seg" role="radiogroup">';
+        opts.forEach(function(o){html+='<button type="button" data-cfg="bed" data-i="'+i+'" data-val="'+o[0]+'" class="'+(c.t===o[0]?"on":"")+'">'+esc(o[1])+'</button>';});
+        html+='</div>';
+      }
     }
-    if(true){
-      html+='<div class="fields'+(showLz?'':' one')+'">'+
+    html+='<div class="fields one">'+
         '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="12" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+
         roomOpts(c.r,c.own)+'</select>'+
-        '<input id="r'+i+'" maxlength="16" placeholder="'+esc(t("raumEigenPh"))+'" value="'+esc(c.r)+'" data-cfg="r" data-i="'+i+'" style="margin-top:8px'+(c.own||!isRoomPreset(c.r)?'':';display:none')+'"></div>';
-      if(showLz){
-        if(d.roll[i]){
-          html+='<div><label>'+t("laufzeitAuf")+'</label><input type="number" min="1" max="255" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>'+
-            '<div><label>'+t("laufzeitZu")+'</label><input type="number" min="1" max="255" value="'+c.lzz+'" data-cfg="lzz" data-i="'+i+'"></div>';
-        }else{
-          html+='<div><label>'+t("impuls")+'</label><input type="number" min="1" max="255" value="'+c.lz+'" data-cfg="lz" data-i="'+i+'"></div>';
-        }
-      }
-      html+='</div>';
-    }
+        '<input id="r'+i+'" maxlength="16" placeholder="'+esc(t("raumEigenPh"))+'" value="'+esc(c.r)+'" data-cfg="r" data-i="'+i+'" style="margin-top:8px'+(c.own||!isRoomPreset(c.r)?'':';display:none')+'"></div>'+
+      '</div>';
     html+='</div>';
   });
   html+='</div>';
@@ -333,16 +335,22 @@ function drawKonfig(){
 }
 
 document.addEventListener("click",function(e){
-  var b=e.target.closest("button[data-cfg='t']");
+  var b=e.target.closest("button[data-cfg='art'],button[data-cfg='bed']");
   if(!b||!cfgDraft)return;
   var i=+b.dataset.i,val=+b.dataset.val;
-  cfgDraft[i].t=val;
+  if(b.dataset.cfg==="art"){
+    if(val===2)cfgDraft[i].t=2;
+    else if(val===3)cfgDraft[i].t=3;
+    else cfgDraft[i].t=val;
+  }else{cfgDraft[i].t=val;}
   drawKonfig();
 });
 document.addEventListener("change",function(e){
   var el=e.target;
   if(el.id==="ort"){cfgOrt=el.value.slice(0,24);return;}
   if(el.id==="mroom"){cfgMRoom=el.value.slice(0,24);return;}
+  if(el.id==="hold"){cfgHold=Math.min(5000,Math.max(100,+el.value||800));return;}
+  if(el.id==="longrel"){cfgLongRel=el.value==="1";return;}
   if(el.id==="mroomsel"){
     if(el.value==="__own"){cfgMRoom="";cfgMOwn=true;drawKonfig();setTimeout(function(){var f=$("mroom");if(f)f.focus();},0);}
     else{cfgMRoom=el.value;cfgMOwn=false;drawKonfig();}
@@ -352,8 +360,6 @@ document.addEventListener("change",function(e){
   var i=+el.dataset.i,k=el.dataset.cfg;
   if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
-  else if(k==="lz")cfgDraft[i].lz=Math.min(255,Math.max(1,+el.value||1));
-  else if(k==="lzz")cfgDraft[i].lzz=Math.min(255,Math.max(1,+el.value||1));
   else if(k==="r")cfgDraft[i].r=el.value.slice(0,16);
   else if(k==="rsel"){
     if(el.value==="__own"){cfgDraft[i].r="";cfgDraft[i].own=true;drawKonfig();setTimeout(function(){var f=$("r"+i);if(f)f.focus();},0);}
@@ -397,7 +403,7 @@ document.addEventListener("click",function(e){
 
 function saveKonfig(){
   var btn=$("saveBtn");btn.disabled=true;
-  var body={name:cfgOrt,groom:cfgMRoom,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,lz:c.lz,lzz:c.lzz,r:c.r};})};
+  var body={name:cfgOrt,groom:cfgMRoom,hold:cfgHold,longRelease:cfgLongRel,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,r:c.r};})};
   api("POST","/api/config",body).then(function(r){
     cfgSnapshot=JSON.stringify(cfgDraft);
     setBrand(cfgOrt);

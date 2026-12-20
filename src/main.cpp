@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.1.2"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -55,7 +55,8 @@ static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
 static const uint32_t AP_AFTER_MS = 30000;     // ohne WLAN nach 30 s Setup-Netz öffnen
 static const char *AP_SSID = "xh16io-Setup";
 
-enum : uint8_t { TYPE_AUS = 0, TYPE_SCHALTER = 1, TYPE_ROLLLADEN = 2, TYPE_TASTER = 3 };
+// Typen: 2 = Rollladen mit 2 Tastern (Auf/Zu), 3 = Taster Einzel, 4 = Taster Mehrfach, 5 = Rollladen mit 1 Taster
+enum : uint8_t { TYPE_AUS = 0, TYPE_SCHALTER = 1, TYPE_ROLLLADEN = 2, TYPE_TASTER = 3, TYPE_TASTER_MEHR = 4, TYPE_ROLLLADEN1 = 5 };
 
 struct Gewerk { const char *name; const char *icon; };
 // Reihenfolge = gespeicherter Index. Neue Gewerke nur hinten anhängen.
@@ -113,6 +114,11 @@ struct RoomCfg {
 };
 static RoomCfg dev;
 static const int DEV_OFF = 700;
+// Globale Tastereinstellungen
+struct GlobalCfg { uint32_t magic; uint16_t holdMs; uint8_t longRelease; };
+static GlobalCfg gl;
+static const int GLOB_OFF = 1100;
+static const uint32_t GLOB_MAGIC = 0x474C4231;  // "GLB1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
 
 ESP8266WiFiMulti wifiMulti;
@@ -170,12 +176,14 @@ static bool occupied(uint8_t i) { return i > 0 && isRollladen(i - 1); }
 static bool enabled(uint8_t i) {
   return occupied(i) || cfg.ch[i].type != TYPE_AUS;
 }
-// Impuls-Zeit für Summer und Türöffner (Taster oder Schalter)
-static bool isImpuls(uint8_t i) {
-  return enabled(i) && !occupied(i) && (cfg.ch[i].type == TYPE_TASTER || cfg.ch[i].type == TYPE_SCHALTER) &&
-         (cfg.ch[i].gewerk == G_SUMMER || cfg.ch[i].gewerk == G_TUEROEFFNER);
+// Taster senden Tastenmuster: Rollladen-Taster, Taster und der Zu-Eingang eines Rollladens
+static bool isTaster(uint8_t i) {
+  return enabled(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
 }
-static bool hasLaufzeit(uint8_t i) { return isRollladen(i) || isImpuls(i); }
+// Mehrfach: Einzel, Doppel, Dreifach und Lang. Sonst nur Einzeldruck.
+static bool isMehrfach(uint8_t i) {
+  return !occupied(i) && (cfg.ch[i].type == TYPE_TASTER_MEHR || cfg.ch[i].type == TYPE_ROLLLADEN1);
+}
 
 static String chId(uint8_t i) {
   char b[8];
@@ -191,23 +199,65 @@ static String rlId(uint8_t i) {
 // ---------------------------------------------------------------- Eingänge scannen
 static void publishInput(uint8_t i);
 
-// Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen
+// Tastenmuster: Einzel-, Doppel-, Dreifach- und Langdruck je Kanal
+static const uint32_t GESTURE_GAP_MS = 400;  // Pause, nach der ein Muster abgeschlossen ist
+static uint32_t pressAt[NUM_CH], releaseAt[NUM_CH];
+static uint8_t clicks[NUM_CH];
+static bool longSent[NUM_CH];
+
+// Jedes Muster hat ein eigenes Topic, damit jede Entität nur ihren Typ bekommt
+static void publishGesture(uint8_t i, const char *ev) {
+  // HA-MQTT-Event erwartet JSON mit event_type (Klartext wird ignoriert)
+  const String t = String(gBase) + "/" + chId(i) + "/event/" + ev;
+  const String p = String("{\"event_type\":\"") + ev + "\"}";
+  mqtt.publish(t.c_str(), p.c_str(), false);
+}
+
+// Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen; danach Tastenmuster auswerten
 static void scanInputs() {
   static uint32_t lastScan = 0;
   if (millis() - lastScan < 10) return;
   lastScan = millis();
   uint8_t ab[2];
   if (!mcpRead(ab)) return;
+  const uint32_t now = millis();
   for (uint8_t i = 0; i < NUM_CH; i++) {
     const bool active = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
-    if (active == inOn[i]) {
+    if (active != inOn[i]) {
+      if (++inCnt[i] >= 5) {
+        inCnt[i] = 0;
+        inOn[i] = active;
+        publishInput(i);
+        if (active) {
+          pressAt[i] = now;
+          longSent[i] = false;
+        } else if (isTaster(i)) {
+          releaseAt[i] = now;
+          if (!isMehrfach(i)) {
+            publishGesture(i, "single");
+          } else if (!longSent[i]) {
+            if (gl.longRelease && now - pressAt[i] >= gl.holdMs) {
+              publishGesture(i, "long");
+              longSent[i] = true;
+              clicks[i] = 0;
+            } else {
+              clicks[i]++;
+            }
+          }
+        }
+      }
+    } else {
       inCnt[i] = 0;
-      continue;
     }
-    if (++inCnt[i] >= 5) {
-      inCnt[i] = 0;
-      inOn[i] = active;
-      publishInput(i);
+    if (!isMehrfach(i)) continue;
+    if (inOn[i] && !longSent[i] && !gl.longRelease && now - pressAt[i] >= gl.holdMs) {
+      publishGesture(i, "long");
+      longSent[i] = true;
+      clicks[i] = 0;
+    }
+    if (!inOn[i] && clicks[i] && now - releaseAt[i] >= GESTURE_GAP_MS) {
+      publishGesture(i, clicks[i] == 1 ? "single" : (clicks[i] == 2 ? "double" : "triple"));
+      clicks[i] = 0;
     }
   }
 }
@@ -222,21 +272,18 @@ static void publishInput(uint8_t i) {
   pub(String(gBase) + "/" + chId(i) + "/state", inOn[i] ? "ON" : "OFF");
 }
 
-static void publishLaufzeit(uint8_t i) {
-  if (!hasLaufzeit(i)) return;
-  const String base = String(gBase) + "/" + rlId(i);
-  pub(base + "/laufzeit/state", String(cfg.ch[i].laufzeit));
-  if (isRollladen(i)) pub(base + "/laufzeit_zu/state", String(cfg.ch[i].laufzeit_zu));
-}
 
 // ---------------------------------------------------------------- Discovery
 // Ein HA-Gerät je Kanal, Name = Kanalname, Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
-  String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + ident +
-             "\"],\"name\":\"" + String(cfg.ch[i].name) +
+  (void)ident;
+  // Zu-Eingang eines Rollladens gehört zum Gerät des Auf-Kanals (ein Gerät je Rollladen)
+  const uint8_t m = occupied(i) ? i - 1 : i;
+  String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + chId(m) +
+             "\"],\"name\":\"" + String(cfg.ch[m].name) +
              "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\"";
-  // Bereich: Raum des Kanals, sonst der Ort des Geräts
-  const String area = dev.room[i][0] ? String(dev.room[i]) : gMainRoom;
+  // Bereich: Raum des Geräts, sonst der Ort des Hauptgeräts
+  const String area = dev.room[m][0] ? String(dev.room[m]) : gMainRoom;
   if (area.length()) s += ",\"suggested_area\":\"" + area + "\"";
   return s + "}";
 }
@@ -259,26 +306,24 @@ static void publishDiscovery(uint8_t i) {
     clearTopic(topic);
   }
 
-  // Laufzeit-Zahlen (Config-Entitäten)
-  const String lzAuf = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit/config";
-  const String lzZu = "homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit_zu/config";
-  if (hasLaufzeit(i)) {
-    String label = name + (isRollladen(i) ? " Laufzeit Auf" : " Laufzeit");
-    pub(lzAuf, "{\"name\":\"" + label + "\",\"unique_id\":\"" + String(gBase) + "_" + rid + "_laufzeit\",\"command_topic\":\"" +
-                   gBase + "/" + rid + "/laufzeit/set\",\"state_topic\":\"" + gBase + "/" + rid +
-                   "/laufzeit/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
-                   devJson(i, rid) + "}");
-  } else {
-    clearTopic(lzAuf);
+  // Tastenmuster: je Muster eine eigene Event-Entität (Einzel immer, Doppel/Dreifach/Lang bei Mehrfach)
+  static const char *ev[] = {"single", "double", "triple", "long"};
+  static const char *label[] = {"Einzel", "Doppel", "Dreifach", "Lang"};
+  for (uint8_t k = 0; k < 4; k++) {
+    const String evTopic = "homeassistant/event/" + uid + "_" + ev[k] + "/config";
+    const bool wanted = isTaster(i) && (k == 0 || isMehrfach(i));
+    if (wanted) {
+      pub(evTopic, "{\"name\":\"" + name + " " + label[k] + "\",\"unique_id\":\"" + uid + "_" + ev[k] +
+                       "\",\"state_topic\":\"" + gBase + "/" + id + "/event/" + ev[k] + "\",\"event_types\":[\"" + ev[k] +
+                       "\"],\"icon\":\"mdi:gesture-tap-button\"," + devJson(i, id) + "}");
+    } else {
+      clearTopic(evTopic);
+    }
   }
-  if (isRollladen(i)) {
-    pub(lzZu, "{\"name\":\"" + name + " Laufzeit Zu\",\"unique_id\":\"" + String(gBase) + "_" + rid +
-                  "_laufzeit_zu\",\"command_topic\":\"" + gBase + "/" + rid + "/laufzeit_zu/set\",\"state_topic\":\"" + gBase +
-                  "/" + rid + "/laufzeit_zu/state\",\"min\":1,\"max\":255,\"step\":1,\"mode\":\"box\",\"entity_category\":\"config\"," +
-                  devJson(i, rid) + "}");
-  } else {
-    clearTopic(lzZu);
-  }
+  // Alte Entitäten: Sammel-Event und Laufzeit entfernen
+  clearTopic("homeassistant/event/" + uid + "_muster/config");
+  clearTopic("homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit/config");
+  clearTopic("homeassistant/number/" + String(gBase) + "_" + rid + "_laufzeit_zu/config");
 }
 
 static void publishFwDiscovery();
@@ -288,40 +333,16 @@ static void publishAll() {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     publishDiscovery(i);
     publishInput(i);
-    publishLaufzeit(i);
   }
 }
 
 // ---------------------------------------------------------------- Befehle (nur Laufzeit)
-static void setLaufzeit(uint8_t i, bool open, const String &p) {
-  int v = p.toInt();
-  if (v < 1) v = 1;
-  if (v > 255) v = 255;
-  if (open) cfg.ch[i].laufzeit = v;
-  else cfg.ch[i].laufzeit_zu = v;
-  EEPROM.put(0, cfg);
-  EEPROM.commit();
-  publishLaufzeit(i);
-}
 
 static void onMessage(char *topic, byte *payload, unsigned int len) {
-  String t(topic);
-  String p;
-  p.reserve(len);
-  for (unsigned int k = 0; k < len; k++) p += (char)payload[k];
-  const String pre = String(gBase) + "/";
-  if (!t.startsWith(pre)) return;
-  const String rest = t.substring(pre.length());
-  if (rest.length() < 4) return;
-  const String kind = rest.substring(0, 2);
-  const int idx = rest.substring(2, 4).toInt();
-  if (kind != "rl" || idx < 1 || idx > NUM_CH) return;
-  const uint8_t i = idx - 1;
-  if (rest.endsWith("/laufzeit/set") && hasLaufzeit(i)) {
-    setLaufzeit(i, true, p);
-  } else if (rest.endsWith("/laufzeit_zu/set") && isRollladen(i)) {
-    setLaufzeit(i, false, p);
-  }
+  // Keine Befehle: der Eingang meldet nur Zustände und Tastenmuster
+  (void)topic;
+  (void)payload;
+  (void)len;
 }
 
 // ---------------------------------------------------------------- Speicher
@@ -389,6 +410,33 @@ static void saveNet() {
   net.magic = NET_MAGIC;
   EEPROM.put(NET_OFF, net);
   EEPROM.commit();
+}
+
+static void loadGlobal() {
+  EEPROM.get(GLOB_OFF, gl);
+  if (gl.magic != GLOB_MAGIC) {
+    gl.magic = GLOB_MAGIC;
+    gl.holdMs = 800;
+    gl.longRelease = 0;
+  }
+  if (gl.holdMs < 100 || gl.holdMs > 5000) gl.holdMs = 800;
+  gl.longRelease = gl.longRelease ? 1 : 0;
+}
+
+static void saveGlobal() {
+  gl.magic = GLOB_MAGIC;
+  EEPROM.put(GLOB_OFF, gl);
+  EEPROM.commit();
+}
+
+// Haltezeit und Langdruck-Art (global); fehlende Felder bleiben unverändert
+static void applyGlobalJson(JsonObjectConst d) {
+  if (d.containsKey("hold")) {
+    int v = d["hold"].as<int>();
+    gl.holdMs = v < 100 ? 100 : (v > 5000 ? 5000 : v);
+  }
+  if (d.containsKey("longRelease")) gl.longRelease = d["longRelease"].as<bool>() ? 1 : 0;
+  saveGlobal();
 }
 
 // ---------------------------------------------------------------- WLAN / Setup-Netz
@@ -481,14 +529,14 @@ static void sendConfig(AsyncWebServerRequest *req) {
   d["id"] = gBase;
   d["name"] = gMainName;
   d["groom"] = gMainRoom;
+  d["hold"] = gl.holdMs;
+  d["longRelease"] = gl.longRelease ? true : false;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
     o["n"] = cfg.ch[i].name;
     o["g"] = cfg.ch[i].gewerk;
-    o["lz"] = cfg.ch[i].laufzeit;
-    o["lzz"] = cfg.ch[i].laufzeit_zu;
     o["r"] = dev.room[i];
   }
   JsonObject nw = d.createNestedObject("net");
@@ -539,19 +587,11 @@ static void applyChannelsJson(JsonArrayConst ch) {
     JsonObjectConst o = ch[i].as<JsonObjectConst>();
     if (o.isNull()) continue;
     ChCfg &c = cfg.ch[i];
-    if (o.containsKey("t")) c.type = o["t"].as<int>() % 4;
+    if (o.containsKey("t")) c.type = o["t"].as<int>() % 6;
     if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(c.name, sizeof(c.name), cleanName(String(o["n"].as<const char *>())));
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
       c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
-    }
-    if (o.containsKey("lz")) {
-      int v = o["lz"].as<int>();
-      c.laufzeit = v < 1 ? 1 : (v > 255 ? 255 : v);
-    }
-    if (o.containsKey("lzz")) {
-      int v = o["lzz"].as<int>();
-      c.laufzeit_zu = v < 1 ? 1 : (v > 255 ? 255 : v);
     }
   }
 }
@@ -646,6 +686,8 @@ static String mainTitle() {
 static void clearDiscovery(const String &base) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     clearTopic("homeassistant/binary_sensor/" + base + "_" + chId(i) + "/config");
+    for (const char *e : {"single", "double", "triple", "long", "muster"})
+      clearTopic("homeassistant/event/" + base + "_" + chId(i) + "_" + e + "/config");
     const String rid = rlId(i);
     clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit/config");
     clearTopic("homeassistant/number/" + base + "_" + rid + "_laufzeit_zu/config");
@@ -684,6 +726,7 @@ static void applyConfig(AsyncWebServerRequest *req) {
   }
   applyChannelsJson(d["ch"].as<JsonArray>());
   applyRoomsJson(d["ch"].as<JsonArray>());
+  applyGlobalJson(d.as<JsonObjectConst>());
   saveDev();
   saveConfig();
   // Nicht hier veröffentlichen: MQTT-Ausgaben in der HTTP-Callback-Umgebung lösen einen Watchdog-Reset aus.
@@ -743,14 +786,14 @@ static void applyNetwork(AsyncWebServerRequest *req) {
 // ---------------------------------------------------------------- Export / Import
 static String configPlainJson(bool secrets) {
   DynamicJsonDocument d(3072);
+  d["hold"] = gl.holdMs;
+  d["longRelease"] = gl.longRelease ? true : false;
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
     o["n"] = cfg.ch[i].name;
     o["g"] = cfg.ch[i].gewerk;
-    o["lz"] = cfg.ch[i].laufzeit;
-    o["lzz"] = cfg.ch[i].laufzeit_zu;
     o["r"] = dev.room[i];
   }
   if (secrets) {
@@ -833,6 +876,7 @@ static void applyImport(AsyncWebServerRequest *req) {
   }
   applyChannelsJson(root["ch"].as<JsonArrayConst>());
   applyRoomsJson(root["ch"].as<JsonArrayConst>());
+  applyGlobalJson(root);
   saveDev();
   saveConfig();
   bool restart = false;
@@ -908,6 +952,7 @@ void setup() {
   loadNet();
   loadDev();
   loadName();
+  loadGlobal();
   mcpInit();
   for (uint8_t i = 0; i < NUM_CH; i++) inOn[i] = false;
   WiFi.mode(WIFI_STA);
