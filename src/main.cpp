@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.5"
+#define FW_VERSION "0.1.6"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -123,6 +123,11 @@ struct NameX { uint32_t magic; char name[NUM_CH][25]; uint8_t inv[NUM_CH]; };  /
 static NameX nx;
 static const int NMX_OFF = 1200;
 static const uint32_t NMX_MAGIC = 0x4E4D5831;  // "NMX1"
+// Tasternamen (Auf und Zu bei Rollladen/Leinwand), eigener Bereich ab 1700
+struct TNameX { uint32_t magic; char tname[NUM_CH][25]; };
+static TNameX tx;
+static const int TNM_OFF = 1700;
+static const uint32_t TNM_MAGIC = 0x544E4D31;  // "TNM1"
 static const uint32_t GLOB_MAGIC = 0x474C4231;  // "GLB1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
 
@@ -289,6 +294,14 @@ static String roleOf(uint8_t i) {
   return (isAuf != inv) ? String("Auf") : String("Zu");
 }
 
+// Tastername eines Rollladen-/Leinwand-Eingangs: eigener Name, sonst Auf/Zu
+static String tasterName(uint8_t i) {
+  const uint8_t m = occupied(i) ? i - 1 : i;
+  if (!isRollladen(m)) return "";
+  if (tx.tname[i][0]) return String(tx.tname[i]);
+  return roleOf(i);
+}
+
 // Ein HA-Gerät je Kanal, Name = Gerätename (Kanalname bzw. Auf-Kanal), Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
   (void)ident;
@@ -312,8 +325,8 @@ static void publishDiscovery(uint8_t i) {
   const String topic = "homeassistant/binary_sensor/" + uid + "/config";
 
   // Entitätsname = Rolle (Auf/Zu) bei Rollladen/Leinwand, sonst der Gerätename selbst (Einzeltaster, Schalter)
-  const String rl = roleOf(i);
-  const String role = rl.length() ? String("\"name\":\"") + rl + "\"" : String("\"name\":null");
+  const String tn = tasterName(i);
+  const String role = tn.length() ? String("\"name\":\"") + tn + "\"" : String("\"name\":null");
   if (enabled(i)) {
     String p = "{" + role + ",\"has_entity_name\":true,\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
                "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon +
@@ -330,7 +343,7 @@ static void publishDiscovery(uint8_t i) {
     const String evTopic = "homeassistant/event/" + uid + "_" + ev[k] + "/config";
     const bool wanted = isTaster(i) && (k == 0 || isMehrfach(i));
     if (wanted) {
-      pub(evTopic, "{\"name\":\"" + (rl.length() ? rl + " " : String("")) + label[k] + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
+      pub(evTopic, "{\"name\":\"" + (tn.length() ? tn + " " : String("")) + label[k] + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
                        "\",\"state_topic\":\"" + gBase + "/" + id + "/event/" + ev[k] + "\",\"event_types\":[\"" + ev[k] +
                        "\"],\"icon\":\"mdi:gesture-tap-button\"," + devJson(i, id) + "}");
     } else {
@@ -369,6 +382,7 @@ static void loadDefaults() {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     snprintf(nx.name[i], sizeof(nx.name[i]), "Kanal %u", i + 1);
     nx.inv[i] = 0;
+    tx.tname[i][0] = 0;
     cfg.ch[i].type = TYPE_AUS;
     cfg.ch[i].laufzeit = 5;
     cfg.ch[i].laufzeit_zu = 5;
@@ -389,6 +403,12 @@ static void loadConfig() {
     nx.magic = NMX_MAGIC;
   }
   for (uint8_t i = 0; i < NUM_CH; i++) nx.name[i][24] = 0;
+  EEPROM.get(TNM_OFF, tx);
+  if (tx.magic != TNM_MAGIC) {
+    memset(tx.tname, 0, sizeof(tx.tname));
+    tx.magic = TNM_MAGIC;
+  }
+  for (uint8_t i = 0; i < NUM_CH; i++) tx.tname[i][24] = 0;
 }
 
 static void saveConfig() {
@@ -396,6 +416,8 @@ static void saveConfig() {
   EEPROM.put(0, cfg);
   nx.magic = NMX_MAGIC;
   EEPROM.put(NMX_OFF, nx);
+  tx.magic = TNM_MAGIC;
+  EEPROM.put(TNM_OFF, tx);
   EEPROM.commit();
 }
 
@@ -569,6 +591,7 @@ static void sendConfig(AsyncWebServerRequest *req) {
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
     o["inv"] = nx.inv[i] == 1 ? 1 : 0;
+    o["tn"] = tx.tname[i];
   }
   JsonObject nw = d.createNestedObject("net");
   nw["ssid1"] = net.ssid1;
@@ -620,6 +643,7 @@ static void applyChannelsJson(JsonArrayConst ch) {
     ChCfg &c = cfg.ch[i];
     if (o.containsKey("t")) c.type = o["t"].as<int>() % 6;
     if (o.containsKey("inv")) nx.inv[i] = o["inv"].as<int>() == 1 ? 1 : 0;
+    if (o.containsKey("tn") && o["tn"].is<const char *>()) copyStr(tx.tname[i], sizeof(tx.tname[i]), cleanName(String(o["tn"].as<const char *>())));
     if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(nx.name[i], sizeof(nx.name[i]), cleanName(String(o["n"].as<const char *>())));
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
@@ -828,6 +852,7 @@ static String configPlainJson(bool secrets) {
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
     o["inv"] = nx.inv[i] == 1 ? 1 : 0;
+    o["tn"] = tx.tname[i];
   }
   if (secrets) {
     JsonObject nw = d.createNestedObject("net");
