@@ -140,7 +140,7 @@ de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
  hinweisKanal:"Ein Rollladen nutzt den folgenden Kanal als Zu-Eingang.",
  
  netzHinweis:"Änderungen am WLAN oder MQTT starten das Gerät neu.",
- ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",geraetename:"Gerätename",tnAuf:"Tastername Auf",tnZu:"Tastername Zu",invNormal:"normal",invTausch:"vertauscht",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
+ ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",tauschen:"Tastennamen tauschen",geraetename:"Gerätename",tnAuf:"Tastername Auf",tnZu:"Tastername Zu",invNormal:"normal",invTausch:"vertauscht",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
  einstellungenSp:"Einstellungen"
 },
 en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
@@ -165,7 +165,7 @@ en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all swit
  hinweisKanal:"A blind uses the next channel as its close input.",
  
  netzHinweis:"Changing Wi-Fi or MQTT restarts the device.",
- ausEin:"OFF",haltezeit:"Hold time (ms)",langdruck:"Long press triggers",langNachZeit:"after hold time",langLoslassen:"on release",zweiTaster:"2 buttons",einTaster:"1 button",einzel:"Single",mehrfach:"Multi",art:"Kind",bedienung:"Operation",taster:"Button",zuEingang:"Close input",geraetename:"Device name",tnAuf:"Button name open",tnZu:"Button name close",invNormal:"normal",invTausch:"swapped",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
+ ausEin:"OFF",haltezeit:"Hold time (ms)",langdruck:"Long press triggers",langNachZeit:"after hold time",langLoslassen:"on release",zweiTaster:"2 buttons",einTaster:"1 button",einzel:"Single",mehrfach:"Multi",art:"Kind",bedienung:"Operation",taster:"Button",zuEingang:"Close input",tauschen:"Swap button names",geraetename:"Device name",tnAuf:"Button name open",tnZu:"Button name close",invNormal:"normal",invTausch:"swapped",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
  einstellungenSp:"Settings"
 }};
 
@@ -322,9 +322,7 @@ function drawKonfig(){
     var pair=!off&&c.t===2;
     var pairZu=off&&cfgDraft[i-1]&&cfgDraft[i-1].t===2;
     if(pair){
-      html+='<div class="seg" role="radiogroup">';
-      [[0,t("invNormal")],[1,t("invTausch")]].forEach(function(o){html+='<button type="button" data-cfg="inv" data-i="'+i+'" data-val="'+o[0]+'" class="'+((c.inv?1:0)===o[0]?"on":"")+'">'+esc(o[1])+'</button>';});
-      html+='</div>';
+      html+='<div class="seg" role="radiogroup"><button type="button" data-cfg="swap" data-i="'+i+'" data-val="0">'+esc(t("tauschen"))+'</button></div>';
     }
     var nameField=!off?'<div><label for="n'+i+'">'+t(pair?"geraetename":"name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>':'';
     var tasterField=(pair||pairZu)?'<div><label for="tn'+i+'">'+t(pairZu?"tnZu":"tnAuf")+'</label><input id="tn'+i+'" maxlength="24" value="'+esc(c.tn)+'" data-cfg="tn" data-i="'+i+'" placeholder="'+esc(t(pairZu?"zuEingang":"rollladenAuf"))+'"></div>':'';
@@ -343,14 +341,14 @@ function drawKonfig(){
 }
 
 document.addEventListener("click",function(e){
-  var b=e.target.closest("button[data-cfg='art'],button[data-cfg='bed'],button[data-cfg='inv']");
+  var b=e.target.closest("button[data-cfg='art'],button[data-cfg='bed'],button[data-cfg='swap']");
   if(!b||!cfgDraft)return;
   var i=+b.dataset.i,val=+b.dataset.val;
   if(b.dataset.cfg==="art"){
     if(val===2)cfgDraft[i].t=2;
     else if(val===3)cfgDraft[i].t=3;
     else cfgDraft[i].t=val;
-  }else if(b.dataset.cfg==="inv"){cfgDraft[i].inv=val;}
+  }else if(b.dataset.cfg==="swap"){var z=i+1;var tmp=cfgDraft[i].tn;cfgDraft[i].tn=cfgDraft[z].tn;cfgDraft[z].tn=tmp;}
   else{cfgDraft[i].t=val;}
   drawKonfig();
 });
