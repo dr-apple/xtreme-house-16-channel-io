@@ -1,0 +1,8 @@
+# Lokale Zugangsdaten (WLAN/MQTT) - niemals committen
+src/secrets.h
+# Build-Ausgaben
+.pio/
+.vscode/
+*.bin
+# Webinstaller nutzt die Firmware aus docs/firmware
+!docs/firmware/xh16io.bin

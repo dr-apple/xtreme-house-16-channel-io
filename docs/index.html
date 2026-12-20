@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xtreme house 16 Channel I/O – Web installer</title>
+<link rel="icon" type="image/png" href="brand/icon.png">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:24px;line-height:1.5;color:#1d1f23;background:#fff}
+  h1{font-size:1.6rem;margin-bottom:.2rem}
+  h2{font-size:1.15rem;margin-top:2rem}
+  .sub{color:#5b616b;margin-top:0}
+  .box{border:1px solid #dfe2e7;border-radius:12px;padding:18px;margin:16px 0}
+  .warn{background:#fff7e6;border-color:#f0c770}
+  code{background:#f2f3f5;padding:1px 5px;border-radius:4px}
+  .lang{color:#5b616b;font-size:.9rem}
+  @media (prefers-color-scheme: dark){
+    body{background:#0d0f12;color:#e8eaed}
+    .sub,.lang{color:#9aa1ab}
+    .box{border-color:#2a2f37}
+    .warn{background:#2a2414;border-color:#7a5f20}
+    code{background:#1b1f25}
+  }
+</style>
+</head>
+<body>
+
+<img src="brand/icon.png" alt="xtreme house" style="height:64px;display:block;margin-bottom:8px">
+<h1>xtreme house 16 Channel I/O</h1>
+<p class="sub">Web installer for the firmware · Firmware-Installation im Browser</p>
+
+<div class="box">
+  <p><strong>Install or update the firmware directly from this page.</strong></p>
+  <p class="lang">English</p>
+  <ol>
+    <li>Use <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> on a desktop computer (Web Serial is not available in Safari or Firefox).</li>
+    <li>Connect the Wemos D1 mini to the computer with a USB <em>data</em> cable.</li>
+    <li>Click the button below and select the serial port of the board.</li>
+  </ol>
+  <p class="lang">Deutsch</p>
+  <ol>
+    <li>Nutze <strong>Google Chrome</strong> oder <strong>Microsoft Edge</strong> auf einem Computer (Safari und Firefox unterstützen Web Serial nicht).</li>
+    <li>Verbinde das Wemos D1 mini per USB-<em>Datenkabel</em> mit dem Computer.</li>
+    <li>Klicke unten auf den Button und wähle den seriellen Port des Boards.</li>
+  </ol>
+
+  <esp-web-install-button manifest="manifest.json"></esp-web-install-button>
+</div>
+
+<div class="box warn">
+  <p><strong>Before you start · Vorher beachten</strong></p>
+  <ul>
+    <li>The installation keeps your saved settings (Wi-Fi, MQTT, channels, room names). · Die Installation behält deine gespeicherten Einstellungen (WLAN, MQTT, Kanäle, Räume).</li>
+    <li>After the update the device restarts. Open <code>http://xh16io.local</code> or the IP address shown in your router afterwards. · Nach dem Update startet das Gerät neu. Danach ist die Oberfläche unter <code>http://xh16io.local</code> oder der IP-Adresse aus deinem Router erreichbar.</li>
+    <li>Without Wi-Fi the device opens the open setup network <code>xh16io-Setup</code> (no password) after 30 seconds. · Ohne WLAN öffnet das Gerät nach 30 Sekunden das offene Setup-Netz <code>xh16io-Setup</code> (ohne Passwort).</li>
+  </ul>
+</div>
+
+<h2>Other ways · Andere Wege</h2>
+<p>Updates can also be uploaded in the device's web interface under <strong>Update</strong>, or downloaded from the <a href="https://github.com/dr-apple/xtreme-house-16-channel-io/releases">releases page</a>. · Updates lassen sich auch in der Weboberfläche unter <strong>Update</strong> hochladen oder von der <a href="https://github.com/dr-apple/xtreme-house-16-channel-io/releases">Releases-Seite</a> laden.</p>
+<p><a href="https://github.com/dr-apple/xtreme-house-16-channel-io">Source code on GitHub</a></p>
+
+</body>
+</html>
