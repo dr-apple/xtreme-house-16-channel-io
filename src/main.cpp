@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.4"
+#define FW_VERSION "0.1.5"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -119,7 +119,7 @@ struct GlobalCfg { uint32_t magic; uint16_t holdMs; uint8_t longRelease; };
 static GlobalCfg gl;
 static const int GLOB_OFF = 1100;
 // Kanalnamen bis 24 Zeichen, eigener Bereich, damit die übrigen EEPROM-Offsets (WLAN, Räume) gleich bleiben
-struct NameX { uint32_t magic; char name[NUM_CH][25]; };
+struct NameX { uint32_t magic; char name[NUM_CH][25]; uint8_t inv[NUM_CH]; };  // inv: 1 = Auf/Zu vertauscht (nur Rollladen-Auf-Kanal)
 static NameX nx;
 static const int NMX_OFF = 1200;
 static const uint32_t NMX_MAGIC = 0x4E4D5831;  // "NMX1"
@@ -279,7 +279,17 @@ static void publishInput(uint8_t i) {
 
 
 // ---------------------------------------------------------------- Discovery
-// Ein HA-Gerät je Kanal, Name = Kanalname, Bereich = Raum des Kanals
+// Rolle eines Rollladen-/Leinwand-Eingangs ("Auf" oder "Zu"), leer bei anderen Kanälen.
+// Der Auf-Kanal (Gerät) bestimmt Umkehr; der Zu-Kanal ist der zweite Eingang des Paares.
+static String roleOf(uint8_t i) {
+  const uint8_t m = occupied(i) ? i - 1 : i;
+  if (!isRollladen(m)) return "";
+  const bool isAuf = !occupied(i);
+  const bool inv = nx.inv[m] == 1;
+  return (isAuf != inv) ? String("Auf") : String("Zu");
+}
+
+// Ein HA-Gerät je Kanal, Name = Gerätename (Kanalname bzw. Auf-Kanal), Bereich = Raum des Kanals
 static String devJson(uint8_t i, const String &ident) {
   (void)ident;
   // Zu-Eingang eines Rollladens gehört zum Gerät des Auf-Kanals (ein Gerät je Rollladen)
@@ -301,8 +311,9 @@ static void publishDiscovery(uint8_t i) {
   const String uid = String(gBase) + "_" + id;
   const String topic = "homeassistant/binary_sensor/" + uid + "/config";
 
-  // Entitätsname = Rolle (Zu), sonst der Gerätename selbst (Auf, Einzeltaster, Schalter)
-  const String role = occupied(i) ? String("\"name\":\"Zu\"") : String("\"name\":null");
+  // Entitätsname = Rolle (Auf/Zu) bei Rollladen/Leinwand, sonst der Gerätename selbst (Einzeltaster, Schalter)
+  const String rl = roleOf(i);
+  const String role = rl.length() ? String("\"name\":\"") + rl + "\"" : String("\"name\":null");
   if (enabled(i)) {
     String p = "{" + role + ",\"has_entity_name\":true,\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
                "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon +
@@ -319,7 +330,7 @@ static void publishDiscovery(uint8_t i) {
     const String evTopic = "homeassistant/event/" + uid + "_" + ev[k] + "/config";
     const bool wanted = isTaster(i) && (k == 0 || isMehrfach(i));
     if (wanted) {
-      pub(evTopic, "{\"name\":\"" + String(label[k]) + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
+      pub(evTopic, "{\"name\":\"" + (rl.length() ? rl + " " : String("")) + label[k] + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
                        "\",\"state_topic\":\"" + gBase + "/" + id + "/event/" + ev[k] + "\",\"event_types\":[\"" + ev[k] +
                        "\"],\"icon\":\"mdi:gesture-tap-button\"," + devJson(i, id) + "}");
     } else {
@@ -357,6 +368,7 @@ static void loadDefaults() {
   cfg.magic = CFG_MAGIC;
   for (uint8_t i = 0; i < NUM_CH; i++) {
     snprintf(nx.name[i], sizeof(nx.name[i]), "Kanal %u", i + 1);
+    nx.inv[i] = 0;
     cfg.ch[i].type = TYPE_AUS;
     cfg.ch[i].laufzeit = 5;
     cfg.ch[i].laufzeit_zu = 5;
@@ -372,6 +384,7 @@ static void loadConfig() {
     for (uint8_t i = 0; i < NUM_CH; i++) {
       cfg.ch[i].name[12] = 0;
       snprintf(nx.name[i], sizeof(nx.name[i]), "%s", cfg.ch[i].name);
+      nx.inv[i] = 0;
     }
     nx.magic = NMX_MAGIC;
   }
@@ -555,6 +568,7 @@ static void sendConfig(AsyncWebServerRequest *req) {
     o["n"] = nx.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
+    o["inv"] = nx.inv[i] == 1 ? 1 : 0;
   }
   JsonObject nw = d.createNestedObject("net");
   nw["ssid1"] = net.ssid1;
@@ -605,6 +619,7 @@ static void applyChannelsJson(JsonArrayConst ch) {
     if (o.isNull()) continue;
     ChCfg &c = cfg.ch[i];
     if (o.containsKey("t")) c.type = o["t"].as<int>() % 6;
+    if (o.containsKey("inv")) nx.inv[i] = o["inv"].as<int>() == 1 ? 1 : 0;
     if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(nx.name[i], sizeof(nx.name[i]), cleanName(String(o["n"].as<const char *>())));
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
@@ -812,6 +827,7 @@ static String configPlainJson(bool secrets) {
     o["n"] = nx.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
+    o["inv"] = nx.inv[i] == 1 ? 1 : 0;
   }
   if (secrets) {
     JsonObject nw = d.createNestedObject("net");

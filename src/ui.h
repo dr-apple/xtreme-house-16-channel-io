@@ -140,7 +140,7 @@ de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
  hinweisKanal:"Ein Rollladen nutzt den folgenden Kanal als Zu-Eingang.",
  
  netzHinweis:"Änderungen am WLAN oder MQTT starten das Gerät neu.",
- ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
+ ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",geraetename:"Gerätename",invNormal:"normal",invTausch:"vertauscht",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
  einstellungenSp:"Einstellungen"
 },
 en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
@@ -165,7 +165,7 @@ en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all swit
  hinweisKanal:"A blind uses the next channel as its close input.",
  
  netzHinweis:"Changing Wi-Fi or MQTT restarts the device.",
- ausEin:"OFF",haltezeit:"Hold time (ms)",langdruck:"Long press triggers",langNachZeit:"after hold time",langLoslassen:"on release",zweiTaster:"2 buttons",einTaster:"1 button",einzel:"Single",mehrfach:"Multi",art:"Kind",bedienung:"Operation",taster:"Button",zuEingang:"Close input",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
+ ausEin:"OFF",haltezeit:"Hold time (ms)",langdruck:"Long press triggers",langNachZeit:"after hold time",langLoslassen:"on release",zweiTaster:"2 buttons",einTaster:"1 button",einzel:"Single",mehrfach:"Multi",art:"Kind",bedienung:"Operation",taster:"Button",zuEingang:"Close input",geraetename:"Device name",invNormal:"normal",invTausch:"swapped",aktiv:"Active",inaktiv:"Inactive",rollladenAuf:"Open input",
  einstellungenSp:"Settings"
 }};
 
@@ -276,7 +276,7 @@ function renderKonfig(){
     cfgOrt=c.name||"";
     cfgMRoom=c.groom||"";
     cfgMOwn=false;
-    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,r:x.r||""};});
+    cfgDraft=c.ch.map(function(x){return {t:x.t,n:x.n,g:x.g,r:x.r||"",inv:x.inv?1:0};});
     cfgHold=c.hold||800;cfgLongRel=!!c.longRelease;
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
@@ -319,8 +319,14 @@ function drawKonfig(){
         html+='</div>';
       }
     }
+    var pair=!off&&c.t===2;
+    if(pair){
+      html+='<div class="seg" role="radiogroup">';
+      [[0,t("invNormal")],[1,t("invTausch")]].forEach(function(o){html+='<button type="button" data-cfg="inv" data-i="'+i+'" data-val="'+o[0]+'" class="'+((c.inv?1:0)===o[0]?"on":"")+'">'+esc(o[1])+'</button>';});
+      html+='</div>';
+    }
     html+='<div class="fields one">'+
-        '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
+        (off?'':'<div><label for="n'+i+'">'+t(pair?"geraetename":"name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>')+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+
@@ -335,14 +341,15 @@ function drawKonfig(){
 }
 
 document.addEventListener("click",function(e){
-  var b=e.target.closest("button[data-cfg='art'],button[data-cfg='bed']");
+  var b=e.target.closest("button[data-cfg='art'],button[data-cfg='bed'],button[data-cfg='inv']");
   if(!b||!cfgDraft)return;
   var i=+b.dataset.i,val=+b.dataset.val;
   if(b.dataset.cfg==="art"){
     if(val===2)cfgDraft[i].t=2;
     else if(val===3)cfgDraft[i].t=3;
     else cfgDraft[i].t=val;
-  }else{cfgDraft[i].t=val;}
+  }else if(b.dataset.cfg==="inv"){cfgDraft[i].inv=val;}
+  else{cfgDraft[i].t=val;}
   drawKonfig();
 });
 document.addEventListener("change",function(e){
@@ -403,7 +410,7 @@ document.addEventListener("click",function(e){
 
 function saveKonfig(){
   var btn=$("saveBtn");btn.disabled=true;
-  var body={name:cfgOrt,groom:cfgMRoom,hold:cfgHold,longRelease:cfgLongRel,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,r:c.r};})};
+  var body={name:cfgOrt,groom:cfgMRoom,hold:cfgHold,longRelease:cfgLongRel,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,g:c.g,r:c.r,inv:c.inv?1:0};})};
   api("POST","/api/config",body).then(function(r){
     cfgSnapshot=JSON.stringify(cfgDraft);
     setBrand(cfgOrt);
