@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.3"
+#define FW_VERSION "0.1.4"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -298,12 +298,13 @@ static void clearTopic(const String &t) { mqtt.publish(t.c_str(), "", true); }
 static void publishDiscovery(uint8_t i) {
   const String id = chId(i);
   const String rid = rlId(i);
-  const String name = String(nx.name[i]);
   const String uid = String(gBase) + "_" + id;
   const String topic = "homeassistant/binary_sensor/" + uid + "/config";
 
+  // Entitätsname = Rolle (Zu), sonst der Gerätename selbst (Auf, Einzeltaster, Schalter)
+  const String role = occupied(i) ? String("\"name\":\"Zu\"") : String("\"name\":null");
   if (enabled(i)) {
-    String p = "{\"name\":\"" + name + "\",\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
+    String p = "{" + role + ",\"has_entity_name\":true,\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
                "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon +
                "\"," + devJson(i, id) + "}";
     pub(topic, p);
@@ -318,7 +319,7 @@ static void publishDiscovery(uint8_t i) {
     const String evTopic = "homeassistant/event/" + uid + "_" + ev[k] + "/config";
     const bool wanted = isTaster(i) && (k == 0 || isMehrfach(i));
     if (wanted) {
-      pub(evTopic, "{\"name\":\"" + name + " " + label[k] + "\",\"unique_id\":\"" + uid + "_" + ev[k] +
+      pub(evTopic, "{\"name\":\"" + String(label[k]) + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
                        "\",\"state_topic\":\"" + gBase + "/" + id + "/event/" + ev[k] + "\",\"event_types\":[\"" + ev[k] +
                        "\"],\"icon\":\"mdi:gesture-tap-button\"," + devJson(i, id) + "}");
     } else {

@@ -358,7 +358,7 @@ document.addEventListener("change",function(e){
   }
   if(!el.dataset||!el.dataset.cfg||!cfgDraft)return;
   var i=+el.dataset.i,k=el.dataset.cfg;
-  if(k==="n")cfgDraft[i].n=el.value.slice(0,12);
+  if(k==="n")cfgDraft[i].n=el.value.slice(0,24);
   else if(k==="g"){cfgDraft[i].g=+el.value;drawKonfig();}
   else if(k==="r")cfgDraft[i].r=el.value.slice(0,16);
   else if(k==="rsel"){
