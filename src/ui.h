@@ -320,7 +320,7 @@ function drawKonfig(){
       }
     }
     html+='<div class="fields one">'+
-        '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="12" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
+        '<div><label for="n'+i+'">'+t("name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>'+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+

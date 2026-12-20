@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.2"
+#define FW_VERSION "0.1.3"
 #include "github_update.h"
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
@@ -118,6 +118,11 @@ static const int DEV_OFF = 700;
 struct GlobalCfg { uint32_t magic; uint16_t holdMs; uint8_t longRelease; };
 static GlobalCfg gl;
 static const int GLOB_OFF = 1100;
+// Kanalnamen bis 24 Zeichen, eigener Bereich, damit die übrigen EEPROM-Offsets (WLAN, Räume) gleich bleiben
+struct NameX { uint32_t magic; char name[NUM_CH][25]; };
+static NameX nx;
+static const int NMX_OFF = 1200;
+static const uint32_t NMX_MAGIC = 0x4E4D5831;  // "NMX1"
 static const uint32_t GLOB_MAGIC = 0x474C4231;  // "GLB1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
 
@@ -280,7 +285,7 @@ static String devJson(uint8_t i, const String &ident) {
   // Zu-Eingang eines Rollladens gehört zum Gerät des Auf-Kanals (ein Gerät je Rollladen)
   const uint8_t m = occupied(i) ? i - 1 : i;
   String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + chId(m) +
-             "\"],\"name\":\"" + String(cfg.ch[m].name) +
+             "\"],\"name\":\"" + String(nx.name[m]) +
              "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\"";
   // Bereich: Raum des Geräts, sonst der Ort des Hauptgeräts
   const String area = dev.room[m][0] ? String(dev.room[m]) : gMainRoom;
@@ -293,7 +298,7 @@ static void clearTopic(const String &t) { mqtt.publish(t.c_str(), "", true); }
 static void publishDiscovery(uint8_t i) {
   const String id = chId(i);
   const String rid = rlId(i);
-  const String name = String(cfg.ch[i].name);
+  const String name = String(nx.name[i]);
   const String uid = String(gBase) + "_" + id;
   const String topic = "homeassistant/binary_sensor/" + uid + "/config";
 
@@ -350,7 +355,7 @@ static void loadDefaults() {
   memset(&cfg, 0, sizeof(cfg));
   cfg.magic = CFG_MAGIC;
   for (uint8_t i = 0; i < NUM_CH; i++) {
-    snprintf(cfg.ch[i].name, sizeof(cfg.ch[i].name), "Kanal %u", i + 1);
+    snprintf(nx.name[i], sizeof(nx.name[i]), "Kanal %u", i + 1);
     cfg.ch[i].type = TYPE_AUS;
     cfg.ch[i].laufzeit = 5;
     cfg.ch[i].laufzeit_zu = 5;
@@ -360,12 +365,23 @@ static void loadDefaults() {
 static void loadConfig() {
   EEPROM.get(0, cfg);
   if (cfg.magic != CFG_MAGIC) loadDefaults();
-  for (uint8_t i = 0; i < NUM_CH; i++) cfg.ch[i].name[12] = 0;
+  EEPROM.get(NMX_OFF, nx);
+  if (nx.magic != NMX_MAGIC) {
+    // Erste Umstellung: alte 12-Zeichen-Namen übernehmen
+    for (uint8_t i = 0; i < NUM_CH; i++) {
+      cfg.ch[i].name[12] = 0;
+      snprintf(nx.name[i], sizeof(nx.name[i]), "%s", cfg.ch[i].name);
+    }
+    nx.magic = NMX_MAGIC;
+  }
+  for (uint8_t i = 0; i < NUM_CH; i++) nx.name[i][24] = 0;
 }
 
 static void saveConfig() {
   cfg.magic = CFG_MAGIC;
   EEPROM.put(0, cfg);
+  nx.magic = NMX_MAGIC;
+  EEPROM.put(NMX_OFF, nx);
   EEPROM.commit();
 }
 
@@ -513,7 +529,7 @@ static void sendState(AsyncWebServerRequest *req) {
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
-    o["n"] = cfg.ch[i].name;
+    o["n"] = nx.name[i];
     o["t"] = cfg.ch[i].type;
     o["g"] = cfg.ch[i].gewerk;
     o["occ"] = occupied(i);
@@ -535,7 +551,7 @@ static void sendConfig(AsyncWebServerRequest *req) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
-    o["n"] = cfg.ch[i].name;
+    o["n"] = nx.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
   }
@@ -588,7 +604,7 @@ static void applyChannelsJson(JsonArrayConst ch) {
     if (o.isNull()) continue;
     ChCfg &c = cfg.ch[i];
     if (o.containsKey("t")) c.type = o["t"].as<int>() % 6;
-    if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(c.name, sizeof(c.name), cleanName(String(o["n"].as<const char *>())));
+    if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(nx.name[i], sizeof(nx.name[i]), cleanName(String(o["n"].as<const char *>())));
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
       c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
@@ -792,7 +808,7 @@ static String configPlainJson(bool secrets) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
     o["t"] = cfg.ch[i].type;
-    o["n"] = cfg.ch[i].name;
+    o["n"] = nx.name[i];
     o["g"] = cfg.ch[i].gewerk;
     o["r"] = dev.room[i];
   }
