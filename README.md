@@ -29,6 +29,11 @@ Configuration, Wi-Fi, MQTT and updates run in the device's web interface, no ESP
 1. Power the device. Without Wi-Fi it opens the open setup network `xh16io-Setup` (no password) after 30 seconds. The setup network switches off as soon as Wi-Fi is connected.
 2. Open `http://xh16io.local` or the IP address shown by your router and enter Wi-Fi and MQTT on the network page.
 
+## Home Assistant integration
+
+The module is found through MQTT discovery. Link its channels in Home Assistant with the **xtreme house** integration:
+[xtreme-house-integration](https://github.com/dr-apple/xtreme-house-integration) (HACS, custom repository).
+
 ## Development
 
 - PlatformIO, board `d1_mini`: `pio run -e d1_mini`
