@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.11"
+#define FW_VERSION "0.1.12"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -218,6 +218,9 @@ static const uint32_t GESTURE_GAP_MS = 400;  // Pause, nach der ein Muster abges
 static uint32_t pressAt[NUM_CH], releaseAt[NUM_CH];
 static uint8_t clicks[NUM_CH];
 static bool longSent[NUM_CH];
+// Mindestabstand zwischen zwei Einzeldrücken eines Kanals (verwirft Doppelmeldungen)
+static const uint32_t SINGLE_MIN_GAP_MS = 300;
+static uint32_t lastSingleAt[NUM_CH];
 
 // Jedes Muster hat ein eigenes Topic, damit jede Entität nur ihren Typ bekommt
 static void publishGesture(uint8_t i, const char *ev) {
@@ -251,7 +254,10 @@ static void scanInputs() {
         } else if (isTaster(i)) {
           releaseAt[i] = now;
           if (!isMehrfach(i)) {
-            publishGesture(i, "single");
+            if (now - lastSingleAt[i] >= SINGLE_MIN_GAP_MS) {
+              lastSingleAt[i] = now;
+              publishGesture(i, "single");
+            }
           } else if (!longSent[i]) {
             if (gl.longRelease && now - pressAt[i] >= gl.holdMs) {
               publishGesture(i, "long");
