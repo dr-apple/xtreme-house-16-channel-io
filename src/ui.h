@@ -128,13 +128,13 @@ function loadNetz(){
     cfgNet=c.net;
     var n=c.net;
     var pwPh=function(has){return has?t("gespeichertPw"):t("leerPw");};
-    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="grid">'+
+    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="ssid1">'+t("ssid")+'</label><input id="ssid1" value="'+esc(n.ssid1)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="pass1">'+t("passwort")+'</label><input id="pass1" type="password" placeholder="'+esc(pwPh(n.hasPass1))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="grid">'+
+      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="ssid2">'+t("ssid")+'</label><input id="ssid2" value="'+esc(n.ssid2)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="pass2">'+t("passwort")+'</label><input id="pass2" type="password" placeholder="'+esc(pwPh(n.hasPass2))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="grid">'+
+      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="fields">'+
       '<div><label for="host">'+t("host")+'</label><input id="host" value="'+esc(n.host)+'" autocomplete="off" autocapitalize="off"></div>'+
       '<div><label for="port">'+t("port")+'</label><input id="port" type="number" min="1" max="65535" value="'+n.port+'"></div>'+
       '<div><label for="user">'+t("benutzer")+'</label><input id="user" value="'+esc(n.user)+'" autocomplete="off" autocapitalize="off"></div>'+
@@ -156,7 +156,7 @@ function artOf(tp){return tp===2||tp===5?2:(tp===3||tp===4?3:tp);}
 function drawKonfig(){
   var d=derive(cfgDraft.map(function(x){return {t:x.t,g:x.g};}));
   var artNames=[t("aus"),t("schalter"),t("rollladen"),t("taster")];
-  var html='<div class="card" style="margin-bottom:14px"><div class="grid">'+
+  var html='<div class="card" style="margin-bottom:14px"><div class="fields">'+
     '<div><label for="hold">'+t("haltezeit")+'</label><input id="hold" type="number" min="100" max="5000" step="50" value="'+cfgHold+'"></div>'+
     '<div><label for="longrel">'+t("langdruck")+'</label><select id="longrel">'+
     '<option value="0"'+(cfgLongRel?'':' selected')+'>'+t("langNachZeit")+'</option>'+
@@ -185,7 +185,7 @@ function drawKonfig(){
     }
     var nameField=!off?'<div><label for="n'+i+'">'+t(pair?"geraetename":"name")+'</label><input id="n'+i+'" maxlength="24" value="'+esc(c.n)+'" data-cfg="n" data-i="'+i+'"></div>':'';
     var tasterField=(pair||pairZu)?'<div><label for="tn'+i+'">'+t(pairZu?"tnZu":"tnAuf")+'</label><input id="tn'+i+'" maxlength="24" value="'+esc(c.tn)+'" data-cfg="tn" data-i="'+i+'" placeholder="'+esc(t(pairZu?"zuEingang":"rollladenAuf"))+'"></div>':'';
-    html+='<div class="grid one">'+nameField+tasterField+
+    html+='<div class="fields one">'+nameField+tasterField+
         '<div><label for="g'+i+'">'+t("gewerk")+'</label><select id="g'+i+'" data-cfg="g" data-i="'+i+'">'+
         GW.map(function(g,k){return '<option value="'+k+'"'+(k===c.g?' selected':'')+'>'+esc(gname(k))+'</option>';}).join("")+'</select></div>'+
         '<div><label for="rs'+i+'">'+t("raum")+'</label><select id="rs'+i+'" data-cfg="rsel" data-i="'+i+'">'+
@@ -195,7 +195,7 @@ function drawKonfig(){
     html+='</div>';
   });
   html+='</div>';
-  html='<div class="card" style="margin-bottom:14px"><div class="grid"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroomsel">'+t("mroom")+'</label><select id="mroomsel" data-mroom="1">'+roomOpts(cfgMRoom,cfgMOwn)+'</select><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("raumEigenPh"))+'" style="margin-top:8px'+(cfgMOwn||(cfgMRoom&&!isRoomPreset(cfgMRoom))?'':';display:none')+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
+  html='<div class="card" style="margin-bottom:14px"><div class="fields"><div><label for="ort">'+t("ort")+'</label><input id="ort" maxlength="24" value="'+esc(cfgOrt)+'" placeholder="'+esc(t("ortPh"))+'"></div><div><label for="mroomsel">'+t("mroom")+'</label><select id="mroomsel" data-mroom="1">'+roomOpts(cfgMRoom,cfgMOwn)+'</select><input id="mroom" maxlength="24" value="'+esc(cfgMRoom)+'" placeholder="'+esc(t("raumEigenPh"))+'" style="margin-top:8px'+(cfgMOwn||(cfgMRoom&&!isRoomPreset(cfgMRoom))?'':';display:none')+'"></div></div><div class="hint">'+esc(t("ortHint"))+'</div></div>'+html;
   $("kbody").innerHTML=html;
 }
 
