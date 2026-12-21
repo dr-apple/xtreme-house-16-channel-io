@@ -40,11 +40,12 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.10"
+#define FW_VERSION "0.1.11"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
 #include <device_ip.h>
+#include <device_button.h>
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
 static String gBase = BASE_DEFAULT;
@@ -374,8 +375,13 @@ static void publishAll() {
 
 // ---------------------------------------------------------------- Befehle (nur Laufzeit)
 
+static void scheduleRestart();
 static void onMessage(char *topic, byte *payload, unsigned int len) {
-  // Keine Befehle: der Eingang meldet nur Zustände und Tastenmuster
+  if (String(topic) == xhRebootTopic(gBase)) {
+    scheduleRestart();
+    return;
+  }
+  // Sonst keine Befehle: der Eingang meldet nur Zustände und Tastenmuster
   (void)topic;
   (void)payload;
   (void)len;
@@ -778,6 +784,7 @@ static void publishFwDiscovery() {
              (mainArea().length() ? String(",\"suggested_area\":\"") + mainArea() + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
   pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea()));
+  pub(xhRebootDiscoveryTopic(gBase), xhRebootDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea()));
   publishFwState();
 }
 
@@ -968,6 +975,10 @@ static void setupWeb() {
   server.on("/api/config", HTTP_GET, sendConfig);
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
+  server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *req) {
+    req->send(200, "application/json", "{\"ok\":true}");
+    scheduleRestart();
+  });
   server.on("/api/export", HTTP_POST, applyExport, nullptr, bodyCollect);
   server.on("/api/import", HTTP_POST, applyImport, nullptr, bodyCollect);
 

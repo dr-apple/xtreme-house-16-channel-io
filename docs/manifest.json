@@ -1,6 +1,6 @@
 {
   "name": "xtreme house 16 Channel I/O",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "new_install_prompt_erase": false,
   "builds": [
     {
