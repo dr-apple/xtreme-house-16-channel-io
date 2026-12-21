@@ -40,10 +40,11 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.9"
+#define FW_VERSION "0.1.10"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
+#include <device_ip.h>
 
 // MQTT-Kennung und Hostname: xh16io oder xh16io-<gerätename>
 static String gBase = BASE_DEFAULT;
@@ -760,7 +761,8 @@ static void clearDiscovery(const String &base) {
 static void publishFwState() {
   const String latest = updLatest.length() ? updLatest : String(FW_VERSION);
   String p = String("{\"installed_version\":\"") + FW_VERSION + "\",\"latest_version\":\"" + latest +
-             "\",\"release_url\":\"https://github.com/" UPD_REPO "/releases\"}";
+             "\",\"release_url\":\"https://github.com/" UPD_REPO "/releases\",\"ip\":\"" +
+             WiFi.localIP().toString() + "\"}";
   pub(gBase + "/fw/state", p);
 }
 
@@ -775,6 +777,7 @@ static void publishFwDiscovery() {
              "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\"" +
              (mainArea().length() ? String(",\"suggested_area\":\"") + mainArea() + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
+  pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea()));
   publishFwState();
 }
 

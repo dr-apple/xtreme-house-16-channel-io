@@ -1,12 +1,15 @@
 {
   "name": "xtreme house 16 Channel I/O",
-  "version": "0.1.8",
+  "version": "0.1.10",
   "new_install_prompt_erase": false,
   "builds": [
     {
       "chipFamily": "ESP8266",
       "parts": [
-        { "path": "firmware/xh16io.bin", "offset": 0 }
+        {
+          "path": "firmware/xh16io.bin",
+          "offset": 0
+        }
       ]
     }
   ]
