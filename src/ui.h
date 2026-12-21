@@ -50,6 +50,14 @@ h1{font-size:28px;letter-spacing:-.02em;margin:22px 4px 4px}
 .btn:active{transform:scale(.98)}
 .btn.pri{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .btn:disabled{opacity:.5}
+details.card{padding:14px 16px}
+details.card>summary{cursor:pointer;list-style:none;font-size:17px;font-weight:650;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"+";font-size:22px;color:var(--muted);line-height:1}
+details.card[open]>summary::after{content:"\2212"}
+details.card[open]>summary{margin-bottom:10px}
+.pill.lang{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+@media (max-width:600px){.fields{grid-template-columns:1fr}}
 .empty{color:var(--muted);padding:30px 6px;text-align:center}
 .chan{padding:14px 16px}
 .chan-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -101,7 +109,7 @@ input[type=file]{padding:10px;font-size:15px}
       <span id="brandName">16 Channel I/O</span>
     </div>
     <div class="spacer"></div>
-    <button class="pill" id="langBtn" type="button">DE</button>
+    <button class="pill lang" id="langBtn" type="button" aria-label="Sprache / Language"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><span id="langCode">DE</span></button>
     <button class="pill" id="themeBtn" type="button">Auto</button>
   </div>
   <nav id="nav"></nav>
@@ -121,7 +129,7 @@ var TX={
 de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testSeq:"Testmodus: nacheinander ein, dann rückwärts aus (1 s Pause)",testSeqWarn:"Achtung: Die Schaltkanäle werden nacheinander eingeschaltet (1 s Pause) und danach rückwärts wieder ausgeschaltet. Angeschlossene Geräte reagieren dabei. Wirklich starten?",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",status:"Status",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
- belegt:"Zu-Eingang von Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Eingang)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
+ belegt:"Zu-Eingang von Rollladen",raum:"Raum",einst:"Einstellungen",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Eingang)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updLink:"Neue Version herunterladen, dann unten hochladen",updCur:"Installierte Version",updNew:"Neueste Version",updStatus:"Status",updCheck:"Auf Updates prüfen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",updInst:"Jetzt installieren",updLaed:"Lade herunter…",updPruefe:"Prüfe…",updErrGh:"Update-Prüfung fehlgeschlagen",updManuell:"Manuell hochladen",sicherung:"Sicherung",expSec:"WLAN- und MQTT-Zugangsdaten verschlüsselt mitnehmen",passLabel:"Passphrase",passHint:"Mindestens 8 Zeichen. Ohne diese Passphrase lassen sich verschlüsselte Zugangsdaten nicht wiederherstellen.",expBtn:"Exportieren",impBtn:"Importieren",impFile:"Sicherungsdatei wählen",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",impOk:"Import erfolgreich",passFalsch:"Passphrase falsch oder Datei beschädigt",kurzPass:"Passphrase zu kurz (mind. 8 Zeichen)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",speichern:"Speichern",gespeichert:"Gespeichert",fehler:"Fehler beim Speichern",
  keineKanaele:"Noch keine Kanäle aktiv. Unter Konfiguration einrichten.",
  wlan1:"WLAN 1",wlan2:"WLAN 2",ssid:"Netzwerk (SSID)",passwort:"Passwort",gespeichertPw:"gespeichert, leer lassen zum Behalten",leerPw:"Passwort",
  mqtt:"MQTT-Server",host:"Adresse",port:"Port",benutzer:"Benutzer",mqttPass:"Passwort",
@@ -146,7 +154,7 @@ de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
 en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",status:"Status",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
- belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Eingang)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
+ belegt:"Used by blind",raum:"Room",einst:"Settings",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Eingang)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updLink:"Download new version, then upload below",updCur:"Installed version",updNew:"Latest version",updStatus:"Status",updCheck:"Check for updates",updVorhanden:"New version available",updAktuell:"Up to date",updInst:"Install now",updLaed:"Downloading…",updPruefe:"Checking…",updErrGh:"Update check failed",updManuell:"Upload manually",sicherung:"Backup",expSec:"Include Wi-Fi and MQTT credentials, encrypted",passLabel:"Passphrase",passHint:"At least 8 characters. Without this passphrase, encrypted credentials cannot be restored.",expBtn:"Export",impBtn:"Import",impFile:"Choose backup file",impPassHint:"Passphrase of the file (only for encrypted files)",impOk:"Import successful",passFalsch:"Wrong passphrase or damaged file",kurzPass:"Passphrase too short (min. 8 characters)",raumHint:"Passed to Home Assistant and used as the device area.",speichern:"Save",gespeichert:"Saved",fehler:"Could not save",
  keineKanaele:"No channels set up yet. Go to Configuration.",
  wlan1:"Wi-Fi 1",wlan2:"Wi-Fi 2",ssid:"Network (SSID)",passwort:"Password",gespeichertPw:"saved, leave empty to keep",leerPw:"Password",
  mqtt:"MQTT server",host:"Address",port:"Port",benutzer:"User",mqttPass:"Password",
@@ -207,10 +215,15 @@ function derive(ch){
   return {occ:occ,roll:roll,sum:function(i){return ch[i].t===1&&ch[i].g===13&&!occ[i];}};
 }
 
+// alte Adressen (#konfig, #netz, #update) landen in den Einstellungen
+function normView(v){
+  if(v==="konfig"||v==="netz"||v==="update")return "einst";
+  return ["relais","status","einst"].indexOf(v)<0?"relais":v;
+}
 function setNav(){
-  var items=[["relais",t("relais")],["konfig",t("konfig")],["netz",t("netz")],["status",t("status")],["update",t("update")]];
+  var items=[["relais",t("relais")],["status",t("status")],["einst",t("einst")]];
   $("nav").innerHTML=items.map(function(x){return '<a href="#'+x[0]+'" data-v="'+x[0]+'" class="'+(x[0]===view?"on":"")+'">'+esc(x[1])+'</a>';}).join("");
-  $("langBtn").textContent=LANG==="de"?"EN":"DE";
+  $("langCode").textContent=LANG.toUpperCase();
 }
 
 function go(v){
@@ -219,10 +232,8 @@ function go(v){
   $("actions").style.display="none";
   setNav();
   if(v==="relais")renderRelais();
-  else if(v==="konfig")renderKonfig();
-  else if(v==="netz")renderNetz();
   else if(v==="status")renderStatus();
-  else if(v==="update")renderUpdate();
+  else if(v==="einst")renderEinst();
   window.scrollTo(0,0);
 }
 
@@ -260,18 +271,44 @@ function renderRelais(){
 }
 
 // ---------- Konfiguration
-function renderKonfig(){
-  $("view").innerHTML='<h1>'+t("konfig")+'</h1><p class="sub">'+t("hinweisKanal")+'</p><div id="kbody"><div class="empty">…</div></div>'+
-    '<div class="section"><h2>'+t("sicherung")+'</h2><div class="card stack">'+
+// ---------- Einstellungen: alles auf einer Seite, als Karten
+function einstKarte(titel,inhalt,offen,speichern){
+  return '<details class="card"'+(offen?' open':'')+'><summary>'+esc(titel)+'</summary>'+inhalt+
+    (speichern?'<div style="margin-top:12px"><button class="primary" id="'+speichern+'" type="button">'+esc(t("speichern"))+'</button></div>':'')+
+    '</details>';
+}
+function renderEinst(){
+  $("view").innerHTML='<h1>'+esc(t("einst"))+'</h1>'+
+    einstKarte(t("konfig"),'<div id="kbody"><div class="empty">…</div></div>',true,"saveK")+
+    einstKarte(t("netz"),'<div id="nbody"><div class="empty">…</div></div>',true,"saveN")+
+    einstKarte(t("sicherung"),sicherungHtml(),false,"")+
+    einstKarte(t("update"),updateHtml(),false,"");
+  loadKonfig();
+  loadNetz();
+  updPoll();
+  timer=setInterval(updPoll,2000);
+}
+function sicherungHtml(){
+  return '<div class="stack">'+
     '<div><label for="xpass">'+t("passLabel")+'</label><input id="xpass" type="password" autocomplete="new-password"><div class="hint">'+esc(t("passHint"))+'</div></div>'+
     '<label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px"><input id="xsec" type="checkbox" style="width:auto"> '+esc(t("expSec"))+'</label>'+
     '<div><button class="btn pri" id="expBtn" type="button" style="width:100%">'+esc(t("expBtn"))+'</button></div>'+
     '<div style="border-top:1px solid var(--line);padding-top:12px"><label for="impFile">'+esc(t("impFile"))+'</label><input id="impFile" type="file" accept=".json,application/json"><div class="hint">'+esc(t("impPassHint"))+'</div>'+
     '<div style="margin-top:10px"><button class="btn" id="impBtn" type="button" style="width:100%">'+esc(t("impBtn"))+'</button></div></div>'+
-    '</div></div>';
-  $("actions").style.display="block";
-  $("saveBtn").textContent=t("speichern");
-  $("saveBtn").disabled=false;
+    '</div>';
+}
+function updateHtml(){
+  return '<div class="kv"><span>'+t("updCur")+'</span><b id="uCur">…</b></div>'+
+    '<div class="kv"><span>'+t("updNew")+'</span><b id="uNew">…</b></div>'+
+    '<div class="kv"><span>'+t("updStatus")+'</span><b id="uSt">…</b></div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
+    '<button class="btn" id="uChk" type="button">'+t("updCheck")+'</button></div>'+
+    '<div class="hint" id="uLinkW" hidden><a id="uLink" href="#" target="_blank" rel="noopener">'+t("updLink")+'</a></div>'+
+    '<div style="margin-top:14px"><label for="fw">'+t("updManuell")+'</label><input id="fw" type="file" accept=".bin,application/octet-stream">'+
+    '<div class="progress"><i id="pg"></i></div><div class="hint" id="pgt"></div>'+
+    '<div style="margin-top:14px"><button class="primary" id="upBtn" type="button">'+t("installieren")+'</button></div></div>';
+}
+function loadKonfig(){
   api("GET","/api/config").then(function(c){
     cfgOrt=c.name||"";
     cfgMRoom=c.groom||"";
@@ -281,6 +318,25 @@ function renderKonfig(){
     cfgSnapshot=JSON.stringify(cfgDraft);
     drawKonfig();
   }).catch(function(){$("kbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
+}
+
+function loadNetz(){
+  api("GET","/api/config").then(function(c){
+    cfgNet=c.net;
+    var n=c.net;
+    var pwPh=function(has){return has?t("gespeichertPw"):t("leerPw");};
+    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="fields">'+
+      '<div><label for="ssid1">'+t("ssid")+'</label><input id="ssid1" value="'+esc(n.ssid1)+'" autocomplete="off" autocapitalize="off"></div>'+
+      '<div><label for="pass1">'+t("passwort")+'</label><input id="pass1" type="password" placeholder="'+esc(pwPh(n.hasPass1))+'" autocomplete="new-password"></div></div></div></div>'+
+      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="fields">'+
+      '<div><label for="ssid2">'+t("ssid")+'</label><input id="ssid2" value="'+esc(n.ssid2)+'" autocomplete="off" autocapitalize="off"></div>'+
+      '<div><label for="pass2">'+t("passwort")+'</label><input id="pass2" type="password" placeholder="'+esc(pwPh(n.hasPass2))+'" autocomplete="new-password"></div></div></div></div>'+
+      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="fields">'+
+      '<div><label for="host">'+t("host")+'</label><input id="host" value="'+esc(n.host)+'" autocomplete="off" autocapitalize="off"></div>'+
+      '<div><label for="port">'+t("port")+'</label><input id="port" type="number" min="1" max="65535" value="'+n.port+'"></div>'+
+      '<div><label for="user">'+t("benutzer")+'</label><input id="user" value="'+esc(n.user)+'" autocomplete="off" autocapitalize="off"></div>'+
+      '<div><label for="mpass">'+t("mqttPass")+'</label><input id="mpass" type="password" placeholder="'+esc(pwPh(n.hasMqttPass))+'" autocomplete="new-password"></div></div></div></div>';
+  }).catch(function(){$("nbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
 }
 
 // Vorschläge für die Raumauswahl; eigene Namen sind immer möglich
@@ -398,7 +454,7 @@ function doImport(){
     if(obj&&obj.encrypted)obj.pass=$("xpass").value;
     api("POST","/api/import",obj).then(function(r){
       if(r.restart)restarting(t("neustart"));
-      else{toast(t("impOk"));renderKonfig();}
+      else{toast(t("impOk"));loadKonfig();}
     }).catch(function(e){toast(String(e.message).indexOf("403")>=0?t("passFalsch"):t("fehler"));});
   };
   rd.readAsText(f);
@@ -410,7 +466,7 @@ document.addEventListener("click",function(e){
 });
 
 function saveKonfig(){
-  var btn=$("saveBtn");btn.disabled=true;
+  var btn=$("saveK");btn.disabled=true;
   var body={name:cfgOrt,groom:cfgMRoom,hold:cfgHold,longRelease:cfgLongRel,ch:cfgDraft.map(function(c){return {t:c.t,n:c.n,tn:c.tn||"",g:c.g,r:c.r,inv:c.inv?1:0};})};
   api("POST","/api/config",body).then(function(r){
     cfgSnapshot=JSON.stringify(cfgDraft);
@@ -421,31 +477,8 @@ function saveKonfig(){
 }
 
 // ---------- Netzwerk
-function renderNetz(){
-  $("view").innerHTML='<h1>'+t("netz")+'</h1><p class="sub">'+t("netzHinweis")+'</p><div id="nbody"><div class="empty">…</div></div>';
-  $("actions").style.display="block";
-  $("saveBtn").textContent=t("speichern");
-  $("saveBtn").disabled=false;
-  api("GET","/api/config").then(function(c){
-    cfgNet=c.net;
-    var n=c.net;
-    var pwPh=function(has){return has?t("gespeichertPw"):t("leerPw");};
-    $("nbody").innerHTML='<div class="section"><h2>'+t("wlan1")+'</h2><div class="card"><div class="fields">'+
-      '<div><label for="ssid1">'+t("ssid")+'</label><input id="ssid1" value="'+esc(n.ssid1)+'" autocomplete="off" autocapitalize="off"></div>'+
-      '<div><label for="pass1">'+t("passwort")+'</label><input id="pass1" type="password" placeholder="'+esc(pwPh(n.hasPass1))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("wlan2")+'</h2><div class="card"><div class="fields">'+
-      '<div><label for="ssid2">'+t("ssid")+'</label><input id="ssid2" value="'+esc(n.ssid2)+'" autocomplete="off" autocapitalize="off"></div>'+
-      '<div><label for="pass2">'+t("passwort")+'</label><input id="pass2" type="password" placeholder="'+esc(pwPh(n.hasPass2))+'" autocomplete="new-password"></div></div></div></div>'+
-      '<div class="section"><h2>'+t("mqtt")+'</h2><div class="card"><div class="fields">'+
-      '<div><label for="host">'+t("host")+'</label><input id="host" value="'+esc(n.host)+'" autocomplete="off" autocapitalize="off"></div>'+
-      '<div><label for="port">'+t("port")+'</label><input id="port" type="number" min="1" max="65535" value="'+n.port+'"></div>'+
-      '<div><label for="user">'+t("benutzer")+'</label><input id="user" value="'+esc(n.user)+'" autocomplete="off" autocapitalize="off"></div>'+
-      '<div><label for="mpass">'+t("mqttPass")+'</label><input id="mpass" type="password" placeholder="'+esc(pwPh(n.hasMqttPass))+'" autocomplete="new-password"></div></div></div></div>';
-  }).catch(function(){$("nbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
-}
-
 function saveNetz(){
-  var btn=$("saveBtn");btn.disabled=true;
+  var btn=$("saveN");btn.disabled=true;
   var body={ssid1:$("ssid1").value,pass1:$("pass1").value,ssid2:$("ssid2").value,pass2:$("pass2").value,
     host:$("host").value,port:+$("port").value||1883,user:$("user").value,mqttPass:$("mpass").value};
   api("POST","/api/network",body).then(function(){restarting(t("neustart"));}).catch(function(){
@@ -494,23 +527,6 @@ function renderStatus(){
 }
 
 // ---------- Update
-function renderUpdate(){
-  $("view").innerHTML='<h1>'+t("update")+'</h1><p class="sub">'+t("updateHinweis")+'</p>'+
-    '<div class="card stack">'+
-    '<div class="kv"><span>'+t("updCur")+'</span><b id="uCur">…</b></div>'+
-    '<div class="kv"><span>'+t("updNew")+'</span><b id="uNew">…</b></div>'+
-    '<div class="kv"><span>'+t("updStatus")+'</span><b id="uSt">…</b></div>'+
-    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
-    '<button class="btn" id="uChk" type="button">'+t("updCheck")+'</button></div>'+
-    '<div class="hint" id="uLinkW" hidden><a id="uLink" href="#" target="_blank" rel="noopener">'+t("updLink")+'</a></div></div>'+
-    '<div class="card" style="margin-top:14px"><label for="fw">'+t("updManuell")+'</label><input id="fw" type="file" accept=".bin,application/octet-stream">'+
-    '<div class="progress"><i id="pg"></i></div><div class="hint" id="pgt"></div>'+
-    '<div style="margin-top:14px"><button class="primary" id="upBtn" type="button">'+t("installieren")+'</button></div></div>';
-  updPoll();
-  if(timer){clearInterval(timer);timer=null;}
-  timer=setInterval(updPoll,2000);
-}
-
 var updUrlNow="";
 
 function updPoll(){
@@ -553,10 +569,8 @@ document.addEventListener("click",function(e){
 
 // ---------- Buttons
 document.addEventListener("click",function(e){
-  if(e.target.id==="saveBtn"){
-    if(view==="konfig")saveKonfig();
-    else if(view==="netz")saveNetz();
-  }
+  if(e.target.id==="saveK")saveKonfig();
+  else if(e.target.id==="saveN")saveNetz();
 });
 $("langBtn").addEventListener("click",function(){
   LANG=LANG==="de"?"en":"de";localStorage.setItem("r16lang",LANG);
@@ -566,13 +580,12 @@ $("langBtn").addEventListener("click",function(){
 $("themeBtn").addEventListener("click",function(){
   THEME=THEME==="auto"?"light":THEME==="light"?"dark":"auto";localStorage.setItem("r16theme",THEME);applyTheme();
 });
-window.addEventListener("hashchange",function(){var v=(location.hash||"#relais").slice(1);if(["relais","konfig","netz","status","update"].indexOf(v)<0)v="relais";go(v);});
+window.addEventListener("hashchange",function(){go(normView((location.hash||"#relais").slice(1)));});
 if(window.matchMedia)matchMedia("(prefers-color-scheme: dark)").addEventListener&&matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
 
 document.documentElement.lang=LANG;
 applyTheme();
-var start=(location.hash||"#relais").slice(1);
-if(["relais","konfig","netz","status","update"].indexOf(start)<0)start="relais";
+var start=normView((location.hash||"#relais").slice(1));
 if(location.hash!=="#"+start)history.replaceState(null,"","#"+start);
 go(start);
 })();
