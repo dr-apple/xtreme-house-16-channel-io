@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.22"
+#define FW_VERSION "0.1.23"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -202,9 +202,9 @@ static bool enabled(uint8_t i) {
 static bool isTaster(uint8_t i) {
   return enabled(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
 }
-// Mehrfach: Einzel, Doppel, Dreifach und Lang. Sonst nur Einzeldruck.
+// Gesten: Einzel, Doppel, Dreifach und Lang. Jeder Taster liefert alle vier, die Verknüpfung entscheidet.
 static bool isMehrfach(uint8_t i) {
-  return !occupied(i) && (cfg.ch[i].type == TYPE_TASTER_MEHR || cfg.ch[i].type == TYPE_ROLLLADEN1);
+  return !occupied(i) && (cfg.ch[i].type == TYPE_TASTER || cfg.ch[i].type == TYPE_TASTER_MEHR || cfg.ch[i].type == TYPE_ROLLLADEN1);
 }
 
 static String chId(uint8_t i) {
