@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.27"
+#define FW_VERSION "0.1.28"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -825,11 +825,11 @@ static void publishFwDiscovery() {
   String p = String("{\"name\":\"Firmware\",\"unique_id\":\"") + gBase + "_fw\",\"state_topic\":\"" + gBase +
              "/fw/state\",\"entity_category\":\"config\",\"device_class\":\"firmware\",\"device\":{\"identifiers\":[\"" +
              gBase + "\"],\"name\":\"" + mainTitle() +
-             "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\"" +
+             "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\",\"sw_version\":\"" FW_VERSION "\"" +
              (mainArea().length() ? String(",\"suggested_area\":\"") + mainArea() + "\"" : String("")) + "}}";
   pub("homeassistant/update/" + gBase + "_fw/config", p);
   pub(xhIpDiscoveryTopic(gBase), xhIpDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea()));
-  pub(xhRebootDiscoveryTopic(gBase), xhRebootDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea()));
+  pub(xhRebootDiscoveryTopic(gBase), xhRebootDiscoveryPayload(gBase, mainTitle(), "16-Kanal Eingang", mainArea(), FW_VERSION));
   publishFwState();
 }
 
