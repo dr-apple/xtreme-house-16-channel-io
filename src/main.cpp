@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.24"
+#define FW_VERSION "0.1.25"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -202,9 +202,16 @@ static bool enabled(uint8_t i) {
 static bool isTaster(uint8_t i) {
   return enabled(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
 }
-// Gesten: Einzel, Doppel, Dreifach und Lang. Jeder Taster liefert alle vier, die Verknüpfung entscheidet.
+// Gewerke mit fester Gestenlogik (Einzel, Doppel, Lang immer): Licht (dimmen) und Rollladen
+static const uint8_t GEW_LICHT = 0, GEW_ROLLLADEN = 6;
+static bool gestenFest(uint8_t i) {
+  return cfg.ch[i].gewerk == GEW_LICHT || cfg.ch[i].gewerk == GEW_ROLLLADEN;
+}
+// Mehrfach-Gesten: bei Rollladen-Typen und bei Licht/Rollladen immer, bei normalen Tastern nur wenn gewählt
 static bool isMehrfach(uint8_t i) {
-  return !occupied(i) && (cfg.ch[i].type == TYPE_TASTER || cfg.ch[i].type == TYPE_TASTER_MEHR || cfg.ch[i].type == TYPE_ROLLLADEN1);
+  if (occupied(i)) return false;
+  const uint8_t t = cfg.ch[i].type;
+  return t == TYPE_TASTER_MEHR || t == TYPE_ROLLLADEN || t == TYPE_ROLLLADEN1 || (t == TYPE_TASTER && gestenFest(i));
 }
 
 static String chId(uint8_t i) {
