@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.19"
+#define FW_VERSION "0.1.20"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -175,10 +175,6 @@ static bool mcpRead(uint8_t ab[2]) {
 }
 
 // ---------------------------------------------------------------- Kanal-Logik
-// Testeingabe: simulierter Tastenzustand (nur über POST /api/input, Standard: aus)
-static bool simSet[NUM_CH];
-static bool simVal[NUM_CH];
-
 static bool inOn[NUM_CH];     // entprellter Zustand: true = aktiv (Kontakt geschlossen / Taster gedrückt)
 static uint8_t inCnt[NUM_CH];
 
@@ -243,8 +239,7 @@ static void scanInputs() {
   if (!mcpRead(ab)) return;
   const uint32_t now = millis();
   for (uint8_t i = 0; i < NUM_CH; i++) {
-    const bool raw = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
-    const bool active = simSet[i] ? simVal[i] : raw;  // Testeingabe hat Vorrang
+    const bool active = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
     if (active != inOn[i]) {
       if (++inCnt[i] >= 5) {
         inCnt[i] = 0;
@@ -984,16 +979,6 @@ static void setupWeb() {
   server.on("/api/config", HTTP_GET, sendConfig);
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
-  // Testfunktion: Eingang simulieren. v=1 gedrückt, v=0 losgelassen, v=x zurück auf den echten Taster
-  server.on("/api/input", HTTP_POST, [](AsyncWebServerRequest *req) {
-    if (!req->hasParam("ch") || !req->hasParam("v")) { req->send(400, "application/json", "{\"ok\":false}"); return; }
-    const int ch = req->getParam("ch")->value().toInt();
-    const String v = req->getParam("v")->value();
-    if (ch < 1 || ch > NUM_CH) { req->send(400, "application/json", "{\"ok\":false}"); return; }
-    if (v == "x") { simSet[ch - 1] = false; }
-    else { simSet[ch - 1] = true; simVal[ch - 1] = (v == "1"); }
-    req->send(200, "application/json", "{\"ok\":true}");
-  });
   server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *req) {
     req->send(200, "application/json", "{\"ok\":true}");
     scheduleRestart();
