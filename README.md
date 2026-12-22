@@ -18,8 +18,8 @@ The 16 inputs are switches, push buttons or shutter buttons. The module reports 
 ## Features
 
 - 16 inputs: switches, push buttons or shutters (open/close inputs with run time)
-- Device types: light (dimming), fan, siren, buzzer, door opener, screen, socket, pump, valve, speaker, subwoofer
-- Gestures per input: single, double, triple, long (start and end are reported) and combo (two buttons at once)
+- Device types: light, dimmed light, fan heater, electric heating, fan, socket, pump, valve, shutter, garage door, projector screen, siren, speaker, subwoofer, buzzer, door opener, free
+- Gestures per input: single, double, triple, long and combo (two buttons at once)
 - MQTT discovery for Home Assistant, the room is passed as area
 - Web interface in German and English, light and dark theme
 - Export and import of the configuration, credentials optionally encrypted
@@ -40,10 +40,14 @@ Settings with configuration, network, security, backup, firmware and system:
 
 ![Settings](docs/images/web-einstellungen.jpg)
 
+*Configuration*: hold time for the long press and the type of each channel (off, switch, shutter, button). A shutter can use two buttons or one:
+
+![Configuration](docs/images/web-konfiguration.jpg)
+
 ## First start
 
 1. Power the device. Without Wi-Fi it opens the open setup network `xh16io-Setup` (no password) after 30 s. It switches off as soon as a Wi-Fi network is connected.
-2. Open `http://xh16io.local` or the IP address from your router, and enter Wi-Fi and MQTT on the network page.
+2. Open `http://xh16io.local` (with your own device name `http://xh16io-<name>.local`) or the IP address from your router, and enter Wi-Fi and MQTT on the network page.
 
 ## Gestures
 
@@ -52,19 +56,28 @@ Settings with configuration, network, security, backup, firmware and system:
 | single | One short press |
 | double | Two short presses in quick succession |
 | triple | Three short presses in quick succession |
-| long | One press held longer. Also a sensor that is `on` while held |
+| long | Button held longer than the hold time (default 800 ms, adjustable from 100 to 5000 ms). Reported when the hold time is over, or only on release |
 | combo | Two buttons pressed within 300 ms. The single and long actions of these two buttons are skipped |
 
-All gestures go to the shared topic `<module>/event` as JSON, for example `{"ch":3,"event_type":"single"}`. The [xtreme-house-integration](https://github.com/dr-apple/xtreme-house-integration) uses this topic.
+Each input also has a sensor that is `on` while the button is pressed. Use it to dim or to move a shutter for as long as the button is held.
+
+On buttons with several gestures, *single* is reported only after a pause of 400 ms, because a second press could follow. Simple buttons report right on release.
+
+This is how an input looks in Home Assistant:
+
+![Input in Home Assistant](docs/images/ha-eingang.png)
 
 ## MQTT
 
 | Topic | Content |
 |---|---|
 | `xh16io/<channel>/state` | `ON`/`OFF` of the input (`<channel>` is the channel, e.g. `ch01`) |
-| `xh16io/event` | Gestures as JSON (see above) |
+| `xh16io/<channel>/event/<gesture>` | One gesture of a channel: `single`, `double`, `triple` or `long` |
+| `xh16io/event` | All gestures as JSON, e.g. `{"ch":3,"event_type":"single"}` or `{"ch":3,"ch2":4,"event_type":"kombi"}` |
 | `xh16io/fw/state` | Firmware information for Home Assistant |
 | `xh16io/reboot/set` | Command `PRESS` reboots the module |
+
+With your own device name, every topic starts with `xh16io-<name>` instead of `xh16io`.
 
 ## Home Assistant integration
 
@@ -76,9 +89,9 @@ The module is found through MQTT discovery. You link its channels in Home Assist
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/api/state` | GET | Device state and inputs |
-| `/api/input?ch=` | GET | State of a single input |
+| `/api/input?ch=1&v=1` | POST | Simulate an input for testing: `v=1` pressed, `v=0` released, `v=x` ends the simulation. Channels count from **1** |
 | `/api/config` | GET / POST | Read and save the configuration |
-| `/api/network` | GET / POST | Wi-Fi and MQTT |
+| `/api/network` | POST | Save Wi-Fi and MQTT |
 | `/api/update` | POST | Upload a firmware file (`firmware=@…`) |
 | `/api/update/check`, `/api/update/info` | POST / GET | Update check |
 | `/api/reboot` | POST | Reboot |

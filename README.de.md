@@ -18,8 +18,8 @@ Die 16 Eingänge sind Taster, Wandschalter oder Rollladen-Tasten. Das Modul meld
 ## Funktionen
 
 - 16 Eingänge: Schalter, Taster oder Rollladen (Auf-/Zu-Eingänge mit Laufzeit)
-- Gewerke: Licht (dimmen), Ventilator, Sirene, Summer, Türöffner, Leinwand, Steckdose, Pumpe, Ventil, Lautsprecher, Subwoofer
-- Gesten pro Eingang: einzeln, doppelt, dreifach, lang (Start und Ende werden gemeldet) und Kombi (zwei Taster gleichzeitig)
+- Gewerke: Licht, Licht dimmen, Heizlüfter, Elektrische Heizung, Ventilator, Steckdose, Pumpe, Ventil, Rollladen, Garagentor, Leinwand, Sirene, Lautsprecher, Subwoofer, Summer, Türöffner, Frei
+- Gesten pro Eingang: einzeln, doppelt, dreifach, lang und Kombi (zwei Taster gleichzeitig)
 - MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
@@ -40,10 +40,14 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherheit, Sicherung, Firmware und S
 
 ![Einstellungen](docs/images/web-einstellungen.jpg)
 
+*Konfiguration*: Haltezeit für den Langdruck und die Art jedes Kanals (Aus, Schalter, Rollladen, Taster). Ein Rollladen kann zwei Taster oder einen haben:
+
+![Konfiguration](docs/images/web-konfiguration.jpg)
+
 ## Erste Inbetriebnahme
 
 1. Gerät mit Strom versorgen. Ohne WLAN öffnet es nach 30 s das offene Setup-Netz `xh16io-Setup` (ohne Passwort). Es schaltet sich ab, sobald ein WLAN verbunden ist.
-2. Unter `http://xh16io.local` oder der IP-Adresse aus deinem Router die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
+2. Unter `http://xh16io.local` (mit eigenem Gerätenamen `http://xh16io-<name>.local`) oder der IP-Adresse aus deinem Router die Netzwerk-Seite öffnen und WLAN und MQTT eintragen.
 
 ## Gesten
 
@@ -52,19 +56,28 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherheit, Sicherung, Firmware und S
 | einzeln | Ein kurzer Tastendruck |
 | doppelt | Zwei kurze Tastendrücke schnell hintereinander |
 | dreifach | Drei kurze Tastendrücke schnell hintereinander |
-| lang | Ein Tastendruck, der länger dauert. Zusätzlich ein Sensor, der während des Haltens `on` ist |
+| lang | Taster länger als die Haltezeit gedrückt (Standard 800 ms, 100 bis 5000 ms einstellbar). Gemeldet wird nach Ablauf der Haltezeit oder erst beim Loslassen |
 | kombi | Zwei Taster innerhalb von 300 ms gedrückt. Einzel- und Langaktionen dieser beiden Taster entfallen |
 
-Alle Gesten landen auf dem Sammel-Topic `<Modul>/event` als JSON, zum Beispiel `{"ch":3,"event_type":"single"}`. Die Integration [xtreme-house-integration](https://github.com/dr-apple/xtreme-house-integration) nutzt dieses Topic.
+Zusätzlich hat jeder Eingang einen Sensor, der `on` ist, solange der Taster gedrückt wird. Damit lässt sich dimmen oder ein Rollladen fahren, solange man hält.
+
+Bei Tastern mit mehreren Gesten wird *einzeln* erst nach einer Pause von 400 ms gemeldet, weil noch ein zweiter Druck folgen könnte. Einfache Taster melden sofort beim Loslassen.
+
+So sieht ein Eingang in Home Assistant aus:
+
+![Eingang in Home Assistant](docs/images/ha-eingang.png)
 
 ## MQTT
 
 | Topic | Inhalt |
 |---|---|
 | `xh16io/<kanal>/state` | `ON`/`OFF` des Eingangs (`<kanal>` ist der Kanal, z. B. `ch01`) |
-| `xh16io/event` | Gesten als JSON (siehe oben) |
+| `xh16io/<kanal>/event/<geste>` | Eine Geste eines Kanals: `single`, `double`, `triple` oder `long` |
+| `xh16io/event` | Alle Gesten als JSON, z. B. `{"ch":3,"event_type":"single"}` oder `{"ch":3,"ch2":4,"event_type":"kombi"}` |
 | `xh16io/fw/state` | Firmware-Information für Home Assistant |
 | `xh16io/reboot/set` | Befehl `PRESS` startet das Modul neu |
+
+Mit eigenem Gerätenamen beginnt jedes Topic mit `xh16io-<name>` statt `xh16io`.
 
 ## Home-Assistant-Integration
 
@@ -76,9 +89,9 @@ Das Modul wird über MQTT-Discovery gefunden. Seine Kanäle verknüpfst du in Ho
 | Endpunkt | Methode | Zweck |
 |---|---|---|
 | `/api/state` | GET | Gerätezustand und Eingänge |
-| `/api/input?ch=` | GET | Zustand eines einzelnen Eingangs |
+| `/api/input?ch=1&v=1` | POST | Eingang zum Testen simulieren: `v=1` gedrückt, `v=0` losgelassen, `v=x` Simulation beenden. Kanäle zählen ab **1** |
 | `/api/config` | GET / POST | Konfiguration lesen und speichern |
-| `/api/network` | GET / POST | WLAN und MQTT |
+| `/api/network` | POST | WLAN und MQTT speichern |
 | `/api/update` | POST | Firmware-Datei hochladen (`firmware=@…`) |
 | `/api/update/check`, `/api/update/info` | POST / GET | Update-Prüfung |
 | `/api/reboot` | POST | Neustart |
