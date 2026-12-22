@@ -11,7 +11,7 @@ var GW=[["Licht","Light"],["Heizlüfter","Fan heater"],["Elektrische Heizung","E
 
 var DEV_VIEWS=["relais","status","einst"];
 var TXD={
-de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testSeq:"Testmodus: nacheinander ein, dann rückwärts aus (1 s Pause)",testSeqWarn:"Achtung: Die Schaltkanäle werden nacheinander eingeschaltet (1 s Pause) und danach rückwärts wieder ausgeschaltet. Angeschlossene Geräte reagieren dabei. Wirklich starten?",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",update:"Update",
+de:{relais:"Eingänge",newpass:"Neues Passwort",pwHint:"Mindestens 8 Zeichen. Zum Entfernen den Knopf darunter nutzen.",setpw:"Passwort setzen",clearpw:"Passwort entfernen",pwset:"Passwort gespeichert",pwclr:"Passwort entfernt",pwKurz:"Mindestens 8 Zeichen",sicherheit:"Sicherheit",eingTestTitel:"Eingänge testen",eingTestHinweis:"Knopf gedrückt halten simuliert einen Tastendruck, loslassen beendet ihn. Ausgänge mit gleicher Nummer schalten mit.",eingTestAlleLos:"Alle loslassen",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet alle Schaltkanäle gleichzeitig ein oder aus. Rollläden sind ausgenommen.",testAn:"Alle einschalten",testAus:"Alle ausschalten",testSeq:"Testmodus: nacheinander ein, dann rückwärts aus (1 s Pause)",testSeqWarn:"Achtung: Die Schaltkanäle werden nacheinander eingeschaltet (1 s Pause) und danach rückwärts wieder ausgeschaltet. Angeschlossene Geräte reagieren dabei. Wirklich starten?",testWarn:"Achtung: Alle Schaltkanäle werden gleichzeitig geschaltet. Angeschlossene Geräte wie Heizung, Pumpe, Sirene oder Lautsprecher reagieren sofort. Wirklich fortfahren?",konfig:"Konfiguration",netz:"Netzwerk",update:"Update",
  aus:"Aus",schalter:"Schalter",rollladen:"Rollladen",auf:"Auf",zu:"Zu",stopp:"Stopp",an:"An",
  kanal:"Kanal",name:"Name",gewerk:"Gewerk",typ:"Typ",laufzeitAuf:"Laufzeit Auf (s)",laufzeitZu:"Laufzeit Zu (s)",impuls:"Impuls (s)",
  belegt:"Zu-Eingang von Rollladen",raum:"Raum",ort:"Gerätename",ortPh:"z. B. Garage (leer = 16 Kanal Eingang)",mroom:"Raum (Hauptgerät)",ortHint:"Der Gerätename ist die eindeutige Kennung für MQTT und HA und erscheint als Hauptgerät mit Firmware-Update. Ändert sich der Name, startet das Gerät neu. Die Kanäle sind eigene Geräte, die den Raum des Hauptgeräts übernehmen, solange kein eigener Raum gesetzt ist.",raumKeiner:"– kein Raum –",raumEigen:"Eigener Raum…",raumEigenPh:"Raumname eingeben",updInst:"Jetzt installieren",updLaed:"Lade herunter…",impPassHint:"Passphrase der Datei (nur bei verschlüsselten Dateien)",raumHint:"Wird an Home Assistant übergeben und dem Gerät als Bereich zugeordnet.",
@@ -36,7 +36,7 @@ de:{relais:"Eingänge",testTitel:"Alle Kanäle testen",testHinweis:"Schaltet all
  ausEin:"AUS",haltezeit:"Haltezeit (ms)",langdruck:"Langdruck auslösen",langNachZeit:"nach Haltezeit",langLoslassen:"beim Loslassen",zweiTaster:"2 Taster",einTaster:"1 Taster",einzel:"Einzel",mehrfach:"Mehrfach",art:"Art",bedienung:"Bedienung",taster:"Taster",zuEingang:"Zu-Eingang",tauschen:"Tastennamen tauschen",geraetename:"Gerätename",tnAuf:"Tastername Auf",tnZu:"Tastername Zu",invNormal:"normal",invTausch:"vertauscht",aktiv:"Aktiv",inaktiv:"Inaktiv",rollladenAuf:"Auf-Eingang",
  einstellungenSp:"Einstellungen"
 },
-en:{relais:"Inputs",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",update:"Update",
+en:{relais:"Inputs",newpass:"New password",pwHint:"At least 8 characters. Use the button below to remove it.",setpw:"Set password",clearpw:"Remove password",pwset:"Password saved",pwclr:"Password removed",pwKurz:"At least 8 characters",sicherheit:"Security",eingTestTitel:"Test inputs",eingTestHinweis:"Hold a button to simulate a press, release ends it. Outputs with the same number switch along.",eingTestAlleLos:"Release all",testTitel:"Test all channels",testHinweis:"Switches all switch channels on or off at once. Shutters are excluded.",testAn:"Switch all on",testAus:"Switch all off",testSeq:"Test mode: switch on one after another, then off in reverse (1 s pause)",testSeqWarn:"Warning: the switch channels are turned on one after another (1 s pause), then turned off in reverse. Connected devices react during this. Start now?",testWarn:"Warning: all switch channels are switched at once. Connected devices such as heaters, pumps, sirens or speakers react immediately. Continue?",konfig:"Configuration",netz:"Network",update:"Update",
  aus:"Off",schalter:"Switch",rollladen:"Blind",auf:"Open",zu:"Close",stopp:"Stop",an:"On",
  kanal:"Channel",name:"Name",gewerk:"Type",typ:"Kind",laufzeitAuf:"Run time open (s)",laufzeitZu:"Run time close (s)",impuls:"Pulse (s)",
  belegt:"Used by blind",raum:"Room",ort:"Device name",ortPh:"e.g. garage (empty = 16 Kanal Eingang)",mroom:"Room (main device)",ortHint:"The device name is the unique id for MQTT and HA and shows as main device with firmware update. Changing it restarts the device. Channels are separate devices and take the room of the main device unless they have their own.",raumKeiner:"– no room –",raumEigen:"Custom room…",raumEigenPh:"Enter room name",updInst:"Install now",updLaed:"Downloading…",impPassHint:"Passphrase of the file (only for encrypted files)",raumHint:"Passed to Home Assistant and used as the device area.",
@@ -79,7 +79,8 @@ function derive(ch){
 // ---------- Eingänge (nur Anzeige)
 function renderRelais(){
   var v=$("view");
-  v.innerHTML='<h1>'+t("relais")+'</h1><div id="rbody"></div>';
+  v.innerHTML='<h1>'+t("relais")+'</h1><div id="rbody"></div><div id="tbody"></div>';
+  renderTest();
   api("GET","/api/config").then(function(c){setBrand(c.name);}).catch(function(){});
   var load=function(){
     api("GET","/api/state").then(function(s){
@@ -285,7 +286,44 @@ function renderStatus(){
 document.addEventListener("click",function(e){
   if(e.target.id==="saveK")saveKonfig();
   else if(e.target.id==="saveN")saveNetz();
+  else if(e.target.id==="pwSet")setPw();
+  else if(e.target.id==="pwClr")clearPw();
+  else if(e.target.id==="tstAll")tstReleaseAll();
 });
+// ---------- Passwort (wie Dimmer)
+function setPw(){
+  var pw=$("newPw").value;
+  if(pw.length<8){toast(t("pwKurz"));return;}
+  api("POST","/api/password",{pw:pw}).then(function(){$("newPw").value="";toast(t("pwset"));})
+    .catch(function(){toast(t("fehler"));});
+}
+function clearPw(){
+  api("POST","/api/password",{pw:""}).then(function(){toast(t("pwclr"));})
+    .catch(function(){toast(t("fehler"));});
+}
+
+// ---------- Testbereich: Eingang simulieren (ohne Passwort offen, mit Passwort nur nach Anmeldung)
+var tstHeld=0;
+function renderTest(){
+  var h='<div class="card"><h3>'+esc(t("eingTestTitel"))+'</h3><p class="hint">'+esc(t("eingTestHinweis"))+'</p>'+
+    '<div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:10px">';
+  for(var n=1;n<=16;n++) h+='<button class="btn sec tst" data-in="'+n+'" type="button">'+n+'</button>';
+  h+='</div><div class="btns"><button class="btn bad" id="tstAll" type="button">'+esc(t("eingTestAlleLos"))+'</button></div></div>';
+  var b=$("tbody"); if(b) b.innerHTML=h;
+}
+function tstSend(n,v){ return api("POST","/api/input?ch="+n+"&v="+v).catch(function(){}); }
+document.addEventListener("pointerdown",function(e){
+  var b=e.target.closest&&e.target.closest(".tst");
+  if(b){tstHeld=+b.dataset.in;tstSend(tstHeld,1);}
+});
+function tstRelease(){ if(tstHeld){var n=tstHeld;tstHeld=0;tstSend(n,0);} }
+document.addEventListener("pointerup",tstRelease);
+document.addEventListener("pointercancel",tstRelease);
+function tstReleaseAll(){
+  for(var n=1;n<=16;n++) tstSend(n,"x");
+  tstHeld=0;
+}
+
 function devRender(v){
   if(v==="relais")renderRelais();
   else if(v==="status")renderStatus();
@@ -294,7 +332,12 @@ function devEinstCards(){
   return card(t("konfig"),'<div id="kbody"><div class="empty">…</div></div>'+
     '<div class="btns"><button class="btn" id="saveK" type="button">'+esc(t("speichern"))+'</button></div>',true)+
     card(t("netz"),'<div id="nbody"><div class="empty">…</div></div>'+
-    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',true);
+    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',true)+
+    card(t("sicherheit"),
+      '<div class="fields"><div class="wide"><label for="newPw">'+esc(t("newpass"))+'</label>'+
+      '<input id="newPw" type="password" autocomplete="new-password" placeholder="'+esc(t("pwHint"))+'"></div></div>'+
+      '<div class="btns"><button class="btn" id="pwSet" type="button">'+esc(t("setpw"))+'</button>'+
+      '<button class="btn bad" id="pwClr" type="button">'+esc(t("clearpw"))+'</button></div>',true);
 }
 function devEinstAfter(){ loadKonfig(); loadNetz(); }
 )HTML";

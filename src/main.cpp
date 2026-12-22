@@ -18,6 +18,7 @@
 #include <ArduinoJson.h>
 #include "ui.h"
 #include <secure_io.h>
+#include <web_auth.h>
 
 // Optional, nur lokal (nicht im Repo): Startwerte für WLAN und MQTT beim ersten Start.
 #if __has_include("secrets.h")
@@ -40,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.20"
+#define FW_VERSION "0.1.21"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -131,6 +132,9 @@ static const uint32_t NMX_MAGIC = 0x4E4D5831;  // "NMX1"
 struct TNameX { uint32_t magic; char tname[NUM_CH][25]; };
 static TNameX tx;
 static const int TNM_OFF = 1700;
+// Passwort-Hash (49 Byte) im freien EEPROM-Bereich zwischen NMX und TNM
+static const int AUTH_OFF = 1625;
+static XhWebAuth auth;
 static const uint32_t TNM_MAGIC = 0x544E4D31;  // "TNM1"
 static const uint32_t GLOB_MAGIC = 0x474C4231;  // "GLB1"
 static const uint32_t DEV_MAGIC = 0x44455632;  // "DEV2"
@@ -175,6 +179,10 @@ static bool mcpRead(uint8_t ab[2]) {
 }
 
 // ---------------------------------------------------------------- Kanal-Logik
+// Testeingabe: simulierter Tastenzustand (POST /api/input, nur mit Anmeldung falls Passwort gesetzt)
+static bool simSet[NUM_CH];
+static bool simVal[NUM_CH];
+
 static bool inOn[NUM_CH];     // entprellter Zustand: true = aktiv (Kontakt geschlossen / Taster gedrückt)
 static uint8_t inCnt[NUM_CH];
 
@@ -239,7 +247,8 @@ static void scanInputs() {
   if (!mcpRead(ab)) return;
   const uint32_t now = millis();
   for (uint8_t i = 0; i < NUM_CH; i++) {
-    const bool active = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
+    const bool raw = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
+    const bool active = simSet[i] ? simVal[i] : raw;  // Testeingabe hat Vorrang
     if (active != inOn[i]) {
       if (++inCnt[i] >= 5) {
         inCnt[i] = 0;
@@ -562,7 +571,10 @@ static String jsonStr(const T &doc) {
   return s;
 }
 
+#define AUTH_OR_RETURN(req) if (!xhAuthOk(req, auth)) { xhAuthChallenge(req); return; }
+
 static void sendState(AsyncWebServerRequest *req) {
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument d(3072);
   JsonObject sys = d.createNestedObject("sys");
   sys["v"] = FW_VERSION;
@@ -590,6 +602,7 @@ static void sendState(AsyncWebServerRequest *req) {
 }
 
 static void sendConfig(AsyncWebServerRequest *req) {
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument d(3072);
   d["id"] = gBase;
   d["name"] = gMainName;
@@ -791,6 +804,7 @@ static void publishFwDiscovery() {
 
 static void applyConfig(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument d(4096);
   if (deserializeJson(d, body)) {
     req->send(400, "application/json", "{\"ok\":false}");
@@ -844,6 +858,7 @@ static void applyNetJson(JsonObjectConst d) {
 
 static void applyNetwork(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument d(1024);
   if (deserializeJson(d, body)) {
     req->send(400, "application/json", "{\"ok\":false}");
@@ -889,6 +904,7 @@ static String configPlainJson(bool secrets) {
 // Body: {"secrets":bool,"pass":"..."}. Antwort: Exportdatei als JSON.
 static void applyExport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument in(512);
   if (deserializeJson(in, body)) {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"body\"}");
@@ -918,6 +934,7 @@ static void applyExport(AsyncWebServerRequest *req) {
 // Body: Exportdatei (verschlüsselt oder nicht) plus optional "pass".
 static void applyImport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  AUTH_OR_RETURN(req);
   DynamicJsonDocument d(6144);
   if (deserializeJson(d, body) || String(d["format"] | "") != "xh16io-config") {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"format\"}");
@@ -967,6 +984,33 @@ static void applyImport(AsyncWebServerRequest *req) {
   if (restart) scheduleRestart();
 }
 
+static void applyPassword(AsyncWebServerRequest *req) {
+  const String body = takeBody(req);
+  AUTH_OR_RETURN(req);
+  DynamicJsonDocument d(256);
+  if (deserializeJson(d, body)) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"body\"}");
+    return;
+  }
+  const String pw = d["pw"] | "";
+  if (pw.length() == 0) {
+    auth.enabled = 0;
+  } else if (pw.length() < 8) {
+    req->send(400, "application/json", "{\"ok\":false,\"err\":\"short\"}");
+    return;
+  } else {
+    if (os_get_random(auth.salt, sizeof(auth.salt)) != 0) {
+      req->send(500, "application/json", "{\"ok\":false,\"err\":\"rand\"}");
+      return;
+    }
+    xhPwHash(pw, auth.salt, auth.hash);
+    auth.enabled = 1;
+  }
+  EEPROM.put(AUTH_OFF, auth);
+  EEPROM.commit();
+  req->send(200, "application/json", "{\"ok\":true}");
+}
+
 static void setupWeb() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) { xhSendUi(req, UI_PARTS, UI_PARTS_N); });
 
@@ -979,7 +1023,20 @@ static void setupWeb() {
   server.on("/api/config", HTTP_GET, sendConfig);
   server.on("/api/config", HTTP_POST, applyConfig, nullptr, bodyCollect);
   server.on("/api/network", HTTP_POST, applyNetwork, nullptr, bodyCollect);
+  server.on("/api/password", HTTP_POST, applyPassword, nullptr, bodyCollect);
+  // Testeingabe: v=1 gedrückt, v=0 losgelassen, v=x zurück auf den echten Taster
+  server.on("/api/input", HTTP_POST, [](AsyncWebServerRequest *req) {
+    AUTH_OR_RETURN(req);
+    if (!req->hasParam("ch") || !req->hasParam("v")) { req->send(400, "application/json", "{\"ok\":false}"); return; }
+    const int ch = req->getParam("ch")->value().toInt();
+    const String v = req->getParam("v")->value();
+    if (ch < 1 || ch > NUM_CH) { req->send(400, "application/json", "{\"ok\":false}"); return; }
+    if (v == "x") { simSet[ch - 1] = false; }
+    else { simSet[ch - 1] = true; simVal[ch - 1] = (v == "1"); }
+    req->send(200, "application/json", "{\"ok\":true}");
+  });
   server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *req) {
+    AUTH_OR_RETURN(req);
     req->send(200, "application/json", "{\"ok\":true}");
     scheduleRestart();
   });
@@ -1004,11 +1061,13 @@ static void setupWeb() {
   server.on(
     "/api/update", HTTP_POST,
       [](AsyncWebServerRequest *req) {
+        if (!xhAuthOk(req, auth)) { xhAuthChallenge(req); return; }
         const bool ok = !Update.hasError();
         req->send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
         if (ok) scheduleRestart();
       },
       [](AsyncWebServerRequest *req, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+        if (!xhAuthOk(req, auth)) return;
         if (!index) {
           Serial.printf("Update: %s\n", filename.c_str());
           // Async-Modus: ohne yield() aus dem Upload-Callback (sonst Panic im Systemkontext)
@@ -1029,6 +1088,8 @@ void setup() {
   delay(200);
   Serial.println("\nxh16io start, Version " FW_VERSION);
   EEPROM.begin(2048);
+  EEPROM.get(AUTH_OFF, auth);
+  if (auth.enabled != 1) auth.enabled = 0;  // frisches EEPROM ist 0xFF
   loadConfig();
   loadNet();
   loadDev();
