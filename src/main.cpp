@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.25"
+#define FW_VERSION "0.1.26"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -82,6 +82,7 @@ static const Gewerk GEWERKE[] = {
     {"Summer", "mdi:doorbell"},
     {"Türöffner", "mdi:door-open"},
     {"Leinwand", "mdi:projector-screen"},
+    {"Licht dimmen", "mdi:lightbulb-on"},
 };
 static const uint8_t NUM_GEW = sizeof(GEWERKE) / sizeof(GEWERKE[0]);
 static const uint8_t G_SUMMER = 13;
@@ -202,10 +203,10 @@ static bool enabled(uint8_t i) {
 static bool isTaster(uint8_t i) {
   return enabled(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
 }
-// Gewerke mit fester Gestenlogik (Einzel, Doppel, Lang immer): Licht (dimmen) und Rollladen
-static const uint8_t GEW_LICHT = 0, GEW_ROLLLADEN = 6;
+// Gewerke mit fester Gestenlogik (Einzel, Doppel, Lang immer): Licht dimmen und Rollladen
+static const uint8_t GEW_LICHT_DIMM = 16, GEW_ROLLLADEN = 6;
 static bool gestenFest(uint8_t i) {
-  return cfg.ch[i].gewerk == GEW_LICHT || cfg.ch[i].gewerk == GEW_ROLLLADEN;
+  return cfg.ch[i].gewerk == GEW_LICHT_DIMM || cfg.ch[i].gewerk == GEW_ROLLLADEN;
 }
 // Mehrfach-Gesten: bei Rollladen-Typen und bei Licht/Rollladen immer, bei normalen Tastern nur wenn gewählt
 static bool isMehrfach(uint8_t i) {
