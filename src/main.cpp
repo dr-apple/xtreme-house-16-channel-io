@@ -40,7 +40,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.17"
+#define FW_VERSION "0.1.18"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -849,10 +849,12 @@ static void applyNetwork(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false}");
     return;
   }
+  const NetCfg before = net;
   applyNetJson(d.as<JsonObjectConst>());
+  const bool changed = memcmp(&before, &net, sizeof(NetCfg)) != 0;
   saveNet();
   req->send(200, "application/json", "{\"ok\":true}");
-  scheduleRestart();
+  if (changed) scheduleRestart();
 }
 
 // ---------------------------------------------------------------- Export / Import
@@ -955,9 +957,10 @@ static void applyImport(AsyncWebServerRequest *req) {
   saveConfig();
   bool restart = false;
   if (root.containsKey("net")) {
+    const NetCfg before = net;
     applyNetJson(root["net"].as<JsonObjectConst>());
+    restart = memcmp(&before, &net, sizeof(NetCfg)) != 0;
     saveNet();
-    restart = true;
   }
   publishAllPending = true;
   req->send(200, "application/json", restart ? "{\"ok\":true,\"restart\":true}" : "{\"ok\":true,\"restart\":false}");
