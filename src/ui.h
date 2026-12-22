@@ -172,8 +172,8 @@ function drawKonfig(){
       html+='<div class="seg" role="radiogroup">';
       [0,1,2,3].forEach(function(k){html+='<button type="button" data-cfg="art" data-i="'+i+'" data-val="'+k+'" class="'+(art===k?"on":"")+'">'+esc(artNames[k])+'</button>';});
       html+='</div>';
-      if(art===2||art===3){
-        var opts=art===2?[[2,t("zweiTaster")],[5,t("einTaster")]]:[[3,t("einzel")],[4,t("mehrfach")]];
+      if(art===2){
+        var opts=[[2,t("zweiTaster")],[5,t("einTaster")]];
         html+='<div class="seg" role="radiogroup">';
         opts.forEach(function(o){html+='<button type="button" data-cfg="bed" data-i="'+i+'" data-val="'+o[0]+'" class="'+(c.t===o[0]?"on":"")+'">'+esc(o[1])+'</button>';});
         html+='</div>';
