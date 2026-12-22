@@ -330,14 +330,14 @@ function devRender(v){
 }
 function devEinstCards(){
   return card(t("konfig"),'<div id="kbody"><div class="empty">…</div></div>'+
-    '<div class="btns"><button class="btn" id="saveK" type="button">'+esc(t("speichern"))+'</button></div>',true)+
+    '<div class="btns"><button class="btn" id="saveK" type="button">'+esc(t("speichern"))+'</button></div>',false)+
     card(t("netz"),'<div id="nbody"><div class="empty">…</div></div>'+
-    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',true)+
+    '<div class="btns"><button class="btn" id="saveN" type="button">'+esc(t("speichern"))+'</button></div>',false)+
     card(t("sicherheit"),
       '<div class="fields"><div class="wide"><label for="newPw">'+esc(t("newpass"))+'</label>'+
       '<input id="newPw" type="password" autocomplete="new-password" placeholder="'+esc(t("pwHint"))+'"></div></div>'+
       '<div class="btns"><button class="btn" id="pwSet" type="button">'+esc(t("setpw"))+'</button>'+
-      '<button class="btn bad" id="pwClr" type="button">'+esc(t("clearpw"))+'</button></div>',true);
+      '<button class="btn bad" id="pwClr" type="button">'+esc(t("clearpw"))+'</button></div>',false);
 }
 function devEinstAfter(){ loadKonfig(); loadNetz(); }
 )HTML";
