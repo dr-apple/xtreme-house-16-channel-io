@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.26"
+#define FW_VERSION "0.1.27"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -234,6 +234,9 @@ static const uint32_t GESTURE_GAP_MS = 400;  // Pause, nach der ein Muster abges
 static uint32_t pressAt[NUM_CH], releaseAt[NUM_CH];
 static uint8_t clicks[NUM_CH];
 static bool longSent[NUM_CH];
+// Kombi: zwei Taster innerhalb von KOMBI_WINDOW_MS gedrückt -> Ereignis "kombi", beide Einzel-/Langaktionen entfallen
+static const uint32_t KOMBI_WINDOW_MS = 300;
+static bool kombiFlag[NUM_CH];
 
 // Jedes Muster hat ein eigenes Topic, damit jede Entität nur ihren Typ bekommt
 static void publishGesture(uint8_t i, const char *ev) {
@@ -243,6 +246,12 @@ static void publishGesture(uint8_t i, const char *ev) {
   mqtt.publish(t.c_str(), p.c_str(), false);
   // Sammel-Topic für die xtreme-house-Integration: <Modul>/event mit {"ch":3,"event_type":"single"}
   const String all = String("{\"ch\":") + (i + 1) + ",\"event_type\":\"" + ev + "\"}";
+  mqtt.publish((String(gBase) + "/event").c_str(), all.c_str(), false);
+}
+
+// Kombi-Ereignis für ein Taster-Paar (a < b), Sammel-Topic wie bei den Tastenmustern
+static void publishKombi(uint8_t a, uint8_t b) {
+  const String all = String("{\"ch\":") + (a + 1) + ",\"ch2\":" + (b + 1) + ",\"event_type\":\"kombi\"}";
   mqtt.publish((String(gBase) + "/event").c_str(), all.c_str(), false);
 }
 
@@ -265,9 +274,23 @@ static void scanInputs() {
         if (active) {
           pressAt[i] = now;
           longSent[i] = false;
+          if (isTaster(i)) {
+            for (uint8_t j = 0; j < NUM_CH; j++) {
+              if (j == i || !inOn[j] || !isTaster(j) || kombiFlag[j]) continue;
+              if (now - pressAt[j] > KOMBI_WINDOW_MS) continue;
+              kombiFlag[i] = kombiFlag[j] = true;
+              clicks[i] = clicks[j] = 0;
+              publishKombi(i < j ? i : j, i < j ? j : i);
+              break;
+            }
+          }
         } else if (isTaster(i)) {
           releaseAt[i] = now;
-          if (!isMehrfach(i)) {
+          if (kombiFlag[i]) {
+            // Teil eines Kombi-Drucks: keine Einzel-/Langaktion mehr, Sperre mit dem Loslassen aufheben
+            kombiFlag[i] = false;
+            clicks[i] = 0;
+          } else if (!isMehrfach(i)) {
             // Einzel-Eingang: sofort senden, ohne Zeitprüfung und ohne Sperre
             publishGesture(i, "single");
           } else if (!longSent[i]) {
@@ -284,7 +307,7 @@ static void scanInputs() {
     } else {
       inCnt[i] = 0;
     }
-    if (!isMehrfach(i)) continue;
+    if (!isMehrfach(i) || kombiFlag[i]) continue;
     if (inOn[i] && !longSent[i] && !gl.longRelease && now - pressAt[i] >= gl.holdMs) {
       publishGesture(i, "long");
       longSent[i] = true;
