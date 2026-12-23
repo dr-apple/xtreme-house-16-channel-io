@@ -91,6 +91,7 @@ Das Modul wird über MQTT-Discovery gefunden. Seine Kanäle verknüpfst du in Ho
 |---|---|---|
 | `/api/state` | GET | Gerätezustand und Eingänge |
 | `/api/input?ch=1&v=1` | POST | Eingang zum Testen simulieren: `v=1` gedrückt, `v=0` losgelassen, `v=x` Simulation beenden. Kanäle zählen ab **1** |
+| `/api/input?ch=1&v=0&n=3&on=80&off=80` | POST | Klickfolge simulieren: `v` Beginn in ms, `n` Anzahl (1–10), `on`/`off` gedrückt/losgelassen in ms |
 | `/api/config` | GET / POST | Konfiguration lesen und speichern |
 | `/api/network` | POST | WLAN und MQTT speichern |
 | `/api/update` | POST | Firmware-Datei hochladen (`firmware=@…`) |

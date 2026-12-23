@@ -91,6 +91,7 @@ The module is found through MQTT discovery. You link its channels in Home Assist
 |---|---|---|
 | `/api/state` | GET | Device state and inputs |
 | `/api/input?ch=1&v=1` | POST | Simulate an input for testing: `v=1` pressed, `v=0` released, `v=x` ends the simulation. Channels count from **1** |
+| `/api/input?ch=1&v=0&n=3&on=80&off=80` | POST | Simulate a click sequence: `v` start delay in ms, `n` count (1–10), `on`/`off` pressed/released time in ms |
 | `/api/config` | GET / POST | Read and save the configuration |
 | `/api/network` | POST | Save Wi-Fi and MQTT |
 | `/api/update` | POST | Upload a firmware file (`firmware=@…`) |

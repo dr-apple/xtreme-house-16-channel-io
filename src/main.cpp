@@ -15,6 +15,8 @@
 #include <ESPAsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <PubSubClient.h>
+#include <Schedule.h>
+#include <StackThunk.h>
 #include <ArduinoJson.h>
 #include "ui.h"
 #include <secure_io.h>
@@ -41,7 +43,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.31"
+#define FW_VERSION "0.1.32"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -257,16 +259,9 @@ static void publishKombi(uint8_t a, uint8_t b) {
 
 // Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen; danach Tastenmuster auswerten
 static uint32_t lastInputAt = 0;  // letzte Änderung an einem Eingang
-static void scanInputs() {
-  static uint32_t lastScan = 0;
-  if (millis() - lastScan < 10) return;
-  lastScan = millis();
-  uint8_t ab[2];
-  if (!mcpRead(ab)) return;
-  const uint32_t now = millis();
+static void scanStep(uint16_t in, uint32_t now) {
   for (uint8_t i = 0; i < NUM_CH; i++) {
-    const bool raw = !((ab[i >> 3] >> (i & 7)) & 1);  // LOW = aktiv (Pull-up)
-    const bool active = simSet[i] ? simVal[i] : raw;  // Testeingabe hat Vorrang
+    const bool active = (in >> i) & 1;
     if (active != inOn[i]) {
       if (++inCnt[i] >= 5) {
         inCnt[i] = 0;
@@ -320,6 +315,224 @@ static void scanInputs() {
       clicks[i] = 0;
     }
   }
+}
+
+// Testimpulse über /api/input: n Klicks mit festen Zeiten, unabhängig von der Laufzeit im Netz
+struct TestPulse {
+  uint32_t start;
+  uint16_t on, off;
+  uint8_t ch, n;
+};
+static volatile TestPulse pulse;
+
+// Gelesene Pegel in "Bit gesetzt = aktiv" umrechnen, Testeingaben haben Vorrang
+static uint16_t IRAM_ATTR applySim(uint16_t in, uint32_t now) {
+  for (uint8_t i = 0; i < NUM_CH; i++)
+    if (simSet[i]) in = simVal[i] ? (in | (1 << i)) : (in & ~(1 << i));
+  if (pulse.n && (int32_t)(now - pulse.start) >= 0) {
+    uint32_t t = now - pulse.start;
+    uint8_t k = 0;
+    while (k < pulse.n && t >= (uint32_t)pulse.on + pulse.off) {
+      t -= (uint32_t)pulse.on + pulse.off;
+      k++;
+    }
+    if (k >= pulse.n) pulse.n = 0;
+    else if (t < pulse.on) in |= 1 << pulse.ch;
+  }
+  return in;
+}
+
+// Merkliste der Abtastungen (gleiche Werte zusammengefasst). Zwei Hälften: der Timer schreibt in eine,
+// ausgewertet wird die andere
+struct Sample {
+  uint32_t first, last;
+  uint16_t in, n;
+};
+static const uint8_t SAMPLES = 32;
+static Sample samples[2][SAMPLES];
+static volatile uint8_t sampleCnt = 0;
+static volatile uint8_t sampleBuf = 0;
+
+static void IRAM_ATTR addSample(uint16_t in, uint32_t now) {
+  Sample *s = samples[sampleBuf];
+  const uint8_t c = sampleCnt;
+  if (c && s[c - 1].in == in && s[c - 1].n < 0xFFFF) {
+    s[c - 1].last = now;
+    s[c - 1].n++;
+  } else if (c < SAMPLES) {
+    s[c].first = s[c].last = now;
+    s[c].in = in;
+    s[c].n = 1;
+    sampleCnt = c + 1;
+  }
+}
+
+// Gemerkte Abtastungen mit ihren echten Zeiten auswerten
+static void evalSamples() {
+  if (!sampleCnt) return;
+  noInterrupts();
+  const uint8_t buf = sampleBuf, cnt = sampleCnt;
+  sampleBuf = buf ^ 1;
+  sampleCnt = 0;
+  interrupts();
+  for (uint8_t k = 0; k < cnt; k++) {
+    const Sample &s = samples[buf][k];
+    for (uint16_t j = 0; j < s.n; j++)
+      scanStep(s.in, s.n < 2 ? s.first : s.first + (uint32_t)((uint64_t)(s.last - s.first) * j / (s.n - 1)));
+  }
+}
+
+// ---- Abtastung während der Update-Prüfung
+// Deren Verschlüsselung rechnet bis zu 0,7 s ohne Pause, in der Zeit läuft nur ein Hardware-Timer. Er liest den
+// MCP23017 selbst über I2C (Wire ist im Interrupt nicht erlaubt). Alles hier muss im IRAM liegen.
+extern "C" void ets_delay_us(uint32_t us);
+static const uint32_t I2C_SDA = 1 << 4, I2C_SCL = 1 << 5;
+static volatile bool isrOn = false;
+static uint32_t *tlsBig = nullptr;  // größerer Stapel, siehe growTlsStack()
+static volatile uint32_t isrLast = 0;
+static volatile uint32_t isrErr = 0;     // Lesefehler, Diagnose in /api/state
+static volatile uint32_t scanGapMax = 0;  // längste Pause zwischen zwei Abtastungen (ms)
+static uint32_t tlsStackUsed = 0;         // belegter Stapel der Verschlüsselung (Byte)
+
+static void IRAM_ATTR i2cBit(bool high) {
+  if (high) GPEC = I2C_SDA;
+  else GPES = I2C_SDA;
+  ets_delay_us(1);
+  GPEC = I2C_SCL;
+  ets_delay_us(3);
+  GPES = I2C_SCL;
+  ets_delay_us(1);
+}
+
+static bool IRAM_ATTR i2cReadBit() {
+  GPEC = I2C_SDA;
+  ets_delay_us(1);
+  GPEC = I2C_SCL;
+  ets_delay_us(3);
+  const bool v = GPI & I2C_SDA;
+  GPES = I2C_SCL;
+  ets_delay_us(1);
+  return v;
+}
+
+static bool IRAM_ATTR i2cWrite(uint8_t v) {
+  for (uint8_t k = 0; k < 8; k++, v <<= 1) i2cBit(v & 0x80);
+  return !i2cReadBit();  // ACK
+}
+
+static uint8_t IRAM_ATTR i2cReadByte(bool ack) {
+  uint8_t v = 0;
+  for (uint8_t k = 0; k < 8; k++) v = (v << 1) | i2cReadBit();
+  i2cBit(!ack);
+  return v;
+}
+
+static void IRAM_ATTR i2cStart() {
+  GPEC = I2C_SDA;
+  ets_delay_us(1);
+  GPEC = I2C_SCL;
+  ets_delay_us(3);
+  GPES = I2C_SDA;
+  ets_delay_us(3);
+  GPES = I2C_SCL;
+  ets_delay_us(1);
+}
+
+static void IRAM_ATTR i2cStop() {
+  GPES = I2C_SDA;
+  ets_delay_us(1);
+  GPEC = I2C_SCL;
+  ets_delay_us(3);
+  GPEC = I2C_SDA;
+  ets_delay_us(3);
+}
+
+static bool IRAM_ATTR isrRead(uint8_t &a, uint8_t &b) {
+  i2cStart();
+  bool good = i2cWrite(MCP_ADDR << 1) && i2cWrite(0x12);  // ab GPIOA
+  if (good) {
+    i2cStart();
+    good = i2cWrite((MCP_ADDR << 1) | 1);
+    if (good) {
+      a = i2cReadByte(true);
+      b = i2cReadByte(false);
+    }
+  }
+  i2cStop();
+  return good;
+}
+
+static void IRAM_ATTR scanIsr() {
+  const uint32_t now = millis();
+  if (now - isrLast > scanGapMax) scanGapMax = now - isrLast;
+  isrLast = now;
+  uint8_t a, b;
+  if (isrRead(a, b)) addSample(applySim(~(uint16_t)(a | (b << 8)), now), now);
+  else isrErr = isrErr + 1;
+}
+
+static void isrStart() {
+  GPOC = I2C_SDA | I2C_SCL;  // Ausgang = Low, Eingang = High über Pull-up
+  isrLast = millis();
+  isrOn = true;
+  timer1_attachInterrupt(scanIsr);
+  timer1_enable(TIM_DIV16, TIM_EDGE, TIM_LOOP);
+  timer1_write(50000);  // 10 ms
+}
+
+static void isrStop() {
+  timer1_disable();
+  timer1_detachInterrupt();
+  isrOn = false;
+  if (!stack_thunk_get_refcnt()) tlsBig = nullptr;
+}
+
+// Aus loop(): alle 10 ms abtasten und auswerten
+static void scanInputs() {
+  static uint32_t lastScan = 0;
+  if (isrOn) isrStop();
+  const uint32_t now = millis();
+  if (now - lastScan >= 10) {
+    lastScan = now;
+    uint8_t ab[2];
+    if (mcpRead(ab)) addSample(applySim(~(uint16_t)(ab[0] | (ab[1] << 8)), now), now);
+  }
+  evalSamples();
+}
+
+// Der Timer unterbricht auch die Verschlüsselung und braucht dabei Platz auf deren Stapel (6200 Byte, bis zu
+// 5900 belegt). Darum für die Dauer der Prüfung einen größeren unterschieben; freigegeben wird er vom Core.
+// Nur aufrufen, solange die Verschlüsselung gerade nicht rechnet
+static const uint32_t TLS_STACK = 7200, TLS_STACK_CORE = 6200;
+static uint32_t heapMin = 0;  // kleinster freier Speicher während der Prüfung
+static void growTlsStack() {
+  if (stack_thunk_ptr == tlsBig) return;
+  uint32_t *p = (uint32_t *)malloc(TLS_STACK);
+  if (!p) return;  // dann bleibt der vorhandene
+  for (uint32_t i = 0; i < TLS_STACK / 4; i++) p[i] = 0xdeadbeef;
+  free(stack_thunk_ptr);
+  stack_thunk_ptr = tlsBig = p;
+  stack_thunk_top = p + TLS_STACK / 4 - 1;
+}
+
+// Läuft bei jedem yield(). Nur während der Update-Prüfung nötig: startet den Timer und wertet zwischendurch aus,
+// aber nicht auf dem knappen eigenen Stapel der Verschlüsselung
+static bool scanWhileChecking() {
+  if (updState != "checking") return true;
+  if (stack_thunk_get_refcnt()) {
+    const uint32_t sp = (uint32_t)__builtin_frame_address(0);
+    if (sp >= (uint32_t)stack_thunk_ptr && sp <= (uint32_t)stack_thunk_top) return true;
+    growTlsStack();
+    uint32_t k = 0;  // unbenutzten Rest zählen
+    const uint32_t words = (stack_thunk_ptr == tlsBig ? TLS_STACK : TLS_STACK_CORE) / 4;
+    while (k < words && stack_thunk_ptr[k] == 0xdeadbeef) k++;
+    tlsStackUsed = max(tlsStackUsed, (words - k) * 4);
+  }
+  const uint32_t heap = ESP.getFreeHeap();
+  if (!heapMin || heap < heapMin) heapMin = heap;
+  if (!isrOn) isrStart();
+  evalSamples();
+  return true;
 }
 
 // ---------------------------------------------------------------- MQTT-Ausgabe
@@ -632,6 +845,11 @@ static void sendState(AsyncWebServerRequest *req) {
   sys["v"] = FW_VERSION;
   sys["up"] = millis() / 1000;
   sys["heap"] = ESP.getFreeHeap();
+  sys["gap"] = scanGapMax;
+  sys["i2cErr"] = isrErr;
+  sys["stack"] = ESP.getFreeContStack();
+  sys["tls"] = tlsStackUsed;
+  sys["heapMin"] = heapMin;
   sys["sta"] = WiFi.status() == WL_CONNECTED;
   sys["ip"] = WiFi.localIP().toString();
   sys["ssid"] = WiFi.SSID();
@@ -1089,6 +1307,19 @@ static void setupWeb() {
     const int ch = req->getParam("ch")->value().toInt();
     const String v = req->getParam("v")->value();
     if (ch < 1 || ch > NUM_CH) { req->send(400, "application/json", "{\"ok\":false}"); return; }
+    if (req->hasParam("n")) {  // Klickfolge: v = Beginn in ms, n = Anzahl, on/off = Zeiten in ms
+      const int on = req->hasParam("on") ? req->getParam("on")->value().toInt() : 130;
+      const int off = req->hasParam("off") ? req->getParam("off")->value().toInt() : 100;
+      noInterrupts();
+      pulse.ch = ch - 1;
+      pulse.on = constrain(on, 10, 10000);
+      pulse.off = constrain(off, 10, 10000);
+      pulse.start = millis() + constrain(v.toInt(), 0L, 60000L);
+      pulse.n = constrain(req->getParam("n")->value().toInt(), 1L, 10L);
+      interrupts();
+      req->send(200, "application/json", "{\"ok\":true}");
+      return;
+    }
     if (v == "x") { simSet[ch - 1] = false; }
     else { simSet[ch - 1] = true; simVal[ch - 1] = (v == "1"); }
     req->send(200, "application/json", "{\"ok\":true}");
@@ -1154,6 +1385,7 @@ void setup() {
   loadName();
   loadGlobal();
   mcpInit();
+  schedule_recurrent_function_us(scanWhileChecking, 10000);
   for (uint8_t i = 0; i < NUM_CH; i++) inOn[i] = false;
   WiFi.mode(WIFI_STA);
   WiFi.hostname(gBase.c_str());
@@ -1196,8 +1428,8 @@ void loop() {
     publishAllPending = false;
     publishAll();
   }
-  // Die Prüfung blockiert loop() einige Sekunden, solange werden keine Taster gelesen:
-  // erst starten, wenn 10 s lang kein Eingang geschaltet hat
+  // Die Prüfung blockiert loop() einige Sekunden. Taster liest solange ein Timer (scanIsr),
+  // trotzdem erst starten, wenn 10 s lang kein Eingang geschaltet hat
   if (millis() - lastInputAt > 10000) updateTick();
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
 }
