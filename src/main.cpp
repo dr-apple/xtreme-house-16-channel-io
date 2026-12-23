@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.29"
+#define FW_VERSION "0.1.30"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -256,6 +256,7 @@ static void publishKombi(uint8_t a, uint8_t b) {
 }
 
 // Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen; danach Tastenmuster auswerten
+static uint32_t lastInputAt = 0;  // letzte Änderung an einem Eingang
 static void scanInputs() {
   static uint32_t lastScan = 0;
   if (millis() - lastScan < 10) return;
@@ -270,6 +271,7 @@ static void scanInputs() {
       if (++inCnt[i] >= 5) {
         inCnt[i] = 0;
         inOn[i] = active;
+        lastInputAt = now;
         publishInput(i);
         if (active) {
           pressAt[i] = now;
@@ -604,8 +606,17 @@ static String jsonStr(const T &doc) {
 
 #define AUTH_OR_RETURN(req) if (!xhAuthOk(req, auth)) { xhAuthChallenge(req); return; }
 
+// Die TLS-Verbindung der Update-Prüfung braucht fast den ganzen freien Speicher. Große JSON-Antworten
+// währenddessen können zum Absturz führen, deshalb kurz ablehnen (die Weboberfläche fragt von selbst erneut).
+static bool busyChecking(AsyncWebServerRequest *req) {
+  if (updState != "checking") return false;
+  req->send(503, "application/json", "{\"ok\":false,\"busy\":true}");
+  return true;
+}
+
 static void sendState(AsyncWebServerRequest *req) {
   AUTH_OR_RETURN(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(3072);
   JsonObject sys = d.createNestedObject("sys");
   sys["v"] = FW_VERSION;
@@ -634,6 +645,7 @@ static void sendState(AsyncWebServerRequest *req) {
 
 static void sendConfig(AsyncWebServerRequest *req) {
   AUTH_OR_RETURN(req);
+  if (busyChecking(req)) return;
   DynamicJsonDocument d(3072);
   d["id"] = gBase;
   d["name"] = gMainName;
@@ -836,6 +848,7 @@ static void publishFwDiscovery() {
 
 static void applyConfig(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   AUTH_OR_RETURN(req);
   DynamicJsonDocument d(4096);
   if (deserializeJson(d, body)) {
@@ -890,6 +903,7 @@ static void applyNetJson(JsonObjectConst d) {
 
 static void applyNetwork(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   AUTH_OR_RETURN(req);
   DynamicJsonDocument d(1024);
   if (deserializeJson(d, body)) {
@@ -936,6 +950,7 @@ static String configPlainJson(bool secrets) {
 // Body: {"secrets":bool,"pass":"..."}. Antwort: Exportdatei als JSON.
 static void applyExport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   AUTH_OR_RETURN(req);
   DynamicJsonDocument in(512);
   if (deserializeJson(in, body)) {
@@ -966,6 +981,7 @@ static void applyExport(AsyncWebServerRequest *req) {
 // Body: Exportdatei (verschlüsselt oder nicht) plus optional "pass".
 static void applyImport(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
+  if (busyChecking(req)) return;
   AUTH_OR_RETURN(req);
   DynamicJsonDocument d(6144);
   if (deserializeJson(d, body) || String(d["format"] | "") != "xh16io-config") {
@@ -1169,6 +1185,8 @@ void loop() {
     publishAllPending = false;
     publishAll();
   }
-  updateTick();
+  // Die Prüfung blockiert loop() einige Sekunden, solange werden keine Taster gelesen:
+  // erst starten, wenn 10 s lang kein Eingang geschaltet hat
+  if (millis() - lastInputAt > 10000) updateTick();
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
 }

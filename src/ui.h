@@ -102,7 +102,8 @@ function renderRelais(){
       }
       html+='<div class="hint" style="margin-top:16px;text-align:center">'+esc(sys.ip)+' · v'+esc(sys.v)+'</div>';
       b.innerHTML=html;
-    }).catch(function(){
+    }).catch(function(e){
+      if(e&&e.message==="HTTP 503")return;  // Update-Prüfung läuft, gleich erneut
       var b=$("rbody");if(b)b.innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';
     });
   };
@@ -278,7 +279,9 @@ function renderStatus(){
         '<div class="k">'+t("speicher")+'</div><div class="v">'+Math.round(y.heap/1024)+' KB</div>'+
         '<div class="k">'+t("neustartGrund")+'</div><div class="v">'+esc(y.reset)+'</div>'+
         '</div>';
-    }).catch(function(){$("sbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
+    }).catch(function(e){
+      if(e&&e.message==="HTTP 503")return;  // Update-Prüfung läuft, gleich erneut
+      $("sbody").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
   };
   load();
   setTimer(load,3000);
