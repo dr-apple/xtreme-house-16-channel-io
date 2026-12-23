@@ -41,7 +41,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.30"
+#define FW_VERSION "0.1.31"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -323,7 +323,15 @@ static void scanInputs() {
 }
 
 // ---------------------------------------------------------------- MQTT-Ausgabe
+static String availTopic() { return gBase + "/availability"; }
+
 static void pub(const String &topic, const String &payload, bool retain = true) {
+  // Jede Discovery-Nachricht bekommt das Verfügbarkeits-Topic, sonst zeigt HA bei einem Ausfall den alten Stand
+  if (topic.startsWith("homeassistant/") && topic.endsWith("/config") && payload.startsWith("{")) {
+    const String p = "{\"availability_topic\":\"" + availTopic() + "\"," + payload.substring(1);
+    if (!mqtt.publish(topic.c_str(), p.c_str(), retain)) Serial.printf("MQTT zu lang: %s (%u)\n", topic.c_str(), p.length());
+    return;
+  }
   mqtt.publish(topic.c_str(), payload.c_str(), retain);
 }
 
@@ -582,13 +590,15 @@ static void mqttConnectIfNeeded() {
   const String cid = String(gBase) + "-" + String(ESP.getChipId(), HEX);
   const char *user = net.mqttUser[0] ? net.mqttUser : nullptr;
   const char *pass = net.mqttPass[0] ? net.mqttPass : nullptr;
-  if (!mqtt.connect(cid.c_str(), user, pass)) {
+  // Letzter Wille: der Broker meldet "offline", sobald das Modul wegbleibt
+  if (!mqtt.connect(cid.c_str(), user, pass, availTopic().c_str(), 0, true, "offline")) {
     Serial.printf("MQTT Fehler %d\n", mqtt.state());
     return;
   }
   Serial.println("MQTT verbunden");
   mqtt.subscribe((String(gBase) + "/#").c_str());
   publishAll();
+  pub(availTopic(), "online");  // zuletzt, damit HA die Zustände schon kennt
 }
 
 // ---------------------------------------------------------------- Web-API
@@ -1151,7 +1161,7 @@ void setup() {
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
   if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
   mqtt.setServer(net.mqttHost, net.mqttPort);
-  mqtt.setBufferSize(1024);
+  mqtt.setBufferSize(1280);
   mqtt.setCallback(onMessage);
   MDNS.begin(gBase.c_str());
   ArduinoOTA.setHostname(gBase.c_str());
@@ -1179,6 +1189,7 @@ void loop() {
     if (mqtt.connected() && millis() - fwPubAt > 60000) {
       fwPubAt = millis();
       publishFwState();
+      pub(availTopic(), "online");
     }
   }
   if (publishAllPending && mqtt.connected()) {

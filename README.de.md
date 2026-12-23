@@ -74,6 +74,7 @@ So sieht ein Eingang in Home Assistant aus:
 | `xh16io/<kanal>/state` | `ON`/`OFF` des Eingangs (`<kanal>` ist der Kanal, z. B. `ch01`) |
 | `xh16io/<kanal>/event/<geste>` | Eine Geste eines Kanals: `single`, `double`, `triple` oder `long` |
 | `xh16io/event` | Alle Gesten als JSON, z. B. `{"ch":3,"event_type":"single"}` oder `{"ch":3,"ch2":4,"event_type":"kombi"}` |
+| `xh16io/availability` | `online` oder `offline`, Home Assistant zeigt das Modul bei einem Ausfall als nicht verfügbar (ab 0.1.31) |
 | `xh16io/fw/state` | Firmware-Information für Home Assistant |
 | `xh16io/reboot/set` | Befehl `PRESS` startet das Modul neu |
 

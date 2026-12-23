@@ -74,6 +74,7 @@ This is how an input looks in Home Assistant:
 | `xh16io/<channel>/state` | `ON`/`OFF` of the input (`<channel>` is the channel, e.g. `ch01`) |
 | `xh16io/<channel>/event/<gesture>` | One gesture of a channel: `single`, `double`, `triple` or `long` |
 | `xh16io/event` | All gestures as JSON, e.g. `{"ch":3,"event_type":"single"}` or `{"ch":3,"ch2":4,"event_type":"kombi"}` |
+| `xh16io/availability` | `online` or `offline`, Home Assistant shows the module as unavailable when it fails (from 0.1.31) |
 | `xh16io/fw/state` | Firmware information for Home Assistant |
 | `xh16io/reboot/set` | Command `PRESS` reboots the module |
 
