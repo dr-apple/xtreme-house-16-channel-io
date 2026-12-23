@@ -43,7 +43,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.32"
+#define FW_VERSION "0.1.33"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 #include <github_update.h>
@@ -515,13 +515,48 @@ static void growTlsStack() {
   stack_thunk_top = p + TLS_STACK / 4 - 1;
 }
 
-// Läuft bei jedem yield(). Nur während der Update-Prüfung nötig: startet den Timer und wertet zwischendurch aus,
-// aber nicht auf dem knappen eigenen Stapel der Verschlüsselung
+// fn auf einem anderen Stapel ausführen (a12 bleibt über Aufrufe erhalten)
+extern "C" void callOnStack(void (*fn)(), uint32_t sp);
+__asm__(
+    ".section .irom0.text\n"
+    ".align 4\n"
+    ".global callOnStack\n"
+    ".type callOnStack, @function\n"
+    "callOnStack:\n"
+    "  addi a1, a1, -16\n"
+    "  s32i a0, a1, 0\n"
+    "  s32i a12, a1, 4\n"
+    "  mov a12, a1\n"
+    "  mov a1, a3\n"
+    "  callx0 a2\n"
+    "  mov a1, a12\n"
+    "  l32i a12, a1, 4\n"
+    "  l32i a0, a1, 0\n"
+    "  addi a1, a1, 16\n"
+    "  ret\n"
+    ".size callOnStack, . - callOnStack\n"
+    ".text\n");
+
+static uint32_t checkInputAt = 0;  // lastInputAt beim Start der Prüfung
+
+// Gesten auswerten und melden. Hat ein Eingang geschaltet, die Prüfung abbrechen: loop() muss wieder laufen,
+// damit z. B. Dimmen durch Halten sofort reagiert. Nachgeholt wird sie, wenn 10 s lang niemand drückt
+static void evalWhileChecking() {
+  evalSamples();
+  if (lastInputAt != checkInputAt) updAbort();
+}
+
+// Läuft bei jedem yield(). Nur während der Update-Prüfung nötig: startet den Timer und wertet zwischendurch aus.
+// Rechnet gerade die Verschlüsselung, ist deren Stapel dafür zu knapp. Dann auf dem normalen Stapel unterhalb
+// der Stelle auswerten, an der sie aufgerufen wurde
 static bool scanWhileChecking() {
   if (updState != "checking") return true;
   if (stack_thunk_get_refcnt()) {
     const uint32_t sp = (uint32_t)__builtin_frame_address(0);
-    if (sp >= (uint32_t)stack_thunk_ptr && sp <= (uint32_t)stack_thunk_top) return true;
+    if (sp >= (uint32_t)stack_thunk_ptr && sp <= (uint32_t)stack_thunk_top) {
+      if (isrOn) callOnStack(evalWhileChecking, ((uint32_t)stack_thunk_save - 32) & ~15UL);
+      return true;
+    }
     growTlsStack();
     uint32_t k = 0;  // unbenutzten Rest zählen
     const uint32_t words = (stack_thunk_ptr == tlsBig ? TLS_STACK : TLS_STACK_CORE) / 4;
@@ -530,8 +565,11 @@ static bool scanWhileChecking() {
   }
   const uint32_t heap = ESP.getFreeHeap();
   if (!heapMin || heap < heapMin) heapMin = heap;
-  if (!isrOn) isrStart();
-  evalSamples();
+  if (!isrOn) {
+    checkInputAt = lastInputAt;
+    isrStart();
+  }
+  evalWhileChecking();
   return true;
 }
 
