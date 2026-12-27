@@ -53,6 +53,10 @@ Settings with configuration, network, security, backup, firmware and system:
 
 **Update check before 0.1.35:** GitHub changed its certificate on 26 December 2026. Older versions report `http -1` since then. Upload the new firmware file once under *Settings → Firmware*, or install the update in Home Assistant.
 
+**Wi-Fi not found again:** if the module has not found its way back to the Wi-Fi for 10 minutes, it restarts by itself. It waits while someone is connected to the setup network (from 0.1.36).
+
+**Restart during the update check before 0.1.36:** several simultaneous requests to the web interface during the check could restart the module. Fixed from 0.1.36.
+
 ## Gestures
 
 | Gesture | What the module reports |

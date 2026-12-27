@@ -53,6 +53,10 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherheit, Sicherung, Firmware und S
 
 **Update-Prüfung vor 0.1.35:** GitHub hat am 26.12.2026 das Zertifikat gewechselt. Ältere Versionen melden beim Prüfen seitdem `http -1`. Dann einmal die neue Firmware-Datei unter *Einstellungen → Firmware* hochladen oder das Update in Home Assistant installieren.
 
+**WLAN nicht wiedergefunden:** Findet das Modul 10 Minuten lang nicht ins WLAN zurück, startet es von selbst neu. Ist jemand mit dem Setup-Netz verbunden, wartet es (ab 0.1.36).
+
+**Neustart bei der Update-Prüfung vor 0.1.36:** Mehrere gleichzeitige Zugriffe auf die Weboberfläche während der Prüfung konnten das Modul neu starten. Ab 0.1.36 behoben.
+
 ## Gesten
 
 | Geste | Was das Modul meldet |

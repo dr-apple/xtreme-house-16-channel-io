@@ -43,12 +43,15 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.35"
+#define FW_VERSION "0.1.36"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
+// Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
+#define UPD_TLS_STACK 7200
 #include <github_update.h>
 #include <web_update.h>
 #include <power_reset.h>
+#include <wifi_rescue.h>
 #include <wifi_scan.h>
 #include <device_ip.h>
 #include <device_button.h>
@@ -391,7 +394,6 @@ static void evalSamples() {
 extern "C" void ets_delay_us(uint32_t us);
 static const uint32_t I2C_SDA = 1 << 4, I2C_SCL = 1 << 5;
 static volatile bool isrOn = false;
-static uint32_t *tlsBig = nullptr;  // größerer Stapel, siehe growTlsStack()
 static volatile uint32_t isrLast = 0;
 static volatile uint32_t isrErr = 0;     // Lesefehler, Diagnose in /api/state
 static volatile uint32_t scanGapMax = 0;  // längste Pause zwischen zwei Abtastungen (ms)
@@ -487,7 +489,6 @@ static void isrStop() {
   timer1_disable();
   timer1_detachInterrupt();
   isrOn = false;
-  if (!stack_thunk_get_refcnt()) tlsBig = nullptr;
 }
 
 // Aus loop(): alle 10 ms abtasten und auswerten
@@ -501,21 +502,6 @@ static void scanInputs() {
     if (mcpRead(ab)) addSample(applySim(~(uint16_t)(ab[0] | (ab[1] << 8)), now), now);
   }
   evalSamples();
-}
-
-// Der Timer unterbricht auch die Verschlüsselung und braucht dabei Platz auf deren Stapel (6200 Byte, bis zu
-// 5900 belegt). Darum für die Dauer der Prüfung einen größeren unterschieben; freigegeben wird er vom Core.
-// Nur aufrufen, solange die Verschlüsselung gerade nicht rechnet
-static const uint32_t TLS_STACK = 7200, TLS_STACK_CORE = 6200;
-static uint32_t heapMin = 0;  // kleinster freier Speicher während der Prüfung
-static void growTlsStack() {
-  if (stack_thunk_ptr == tlsBig) return;
-  uint32_t *p = (uint32_t *)malloc(TLS_STACK);
-  if (!p) return;  // dann bleibt der vorhandene
-  for (uint32_t i = 0; i < TLS_STACK / 4; i++) p[i] = 0xdeadbeef;
-  free(stack_thunk_ptr);
-  stack_thunk_ptr = tlsBig = p;
-  stack_thunk_top = p + TLS_STACK / 4 - 1;
 }
 
 // fn auf einem anderen Stapel ausführen (a12 bleibt über Aufrufe erhalten)
@@ -540,6 +526,7 @@ __asm__(
     ".size callOnStack, . - callOnStack\n"
     ".text\n");
 
+static uint32_t heapMin = 0;  // kleinster freier Speicher während der Prüfung
 static uint32_t checkInputAt = 0;  // lastInputAt beim Start der Prüfung
 
 // Gesten auswerten und melden. Hat ein Eingang geschaltet, die Prüfung abbrechen: loop() muss wieder laufen,
@@ -560,9 +547,8 @@ static bool scanWhileChecking() {
       if (isrOn) callOnStack(evalWhileChecking, ((uint32_t)stack_thunk_save - 32) & ~15UL);
       return true;
     }
-    growTlsStack();
     uint32_t k = 0;  // unbenutzten Rest zählen
-    const uint32_t words = (stack_thunk_ptr == tlsBig ? TLS_STACK : TLS_STACK_CORE) / 4;
+    const uint32_t words = (stack_thunk_ptr == updTlsStack ? UPD_TLS_STACK : 6200) / 4;
     while (k < words && stack_thunk_ptr[k] == 0xdeadbeef) k++;
     tlsStackUsed = max(tlsStackUsed, (words - k) * 4);
   }
@@ -1483,5 +1469,6 @@ void loop() {
   // Die Prüfung blockiert loop() einige Sekunden. Taster liest solange ein Timer (scanIsr),
   // trotzdem erst starten, wenn 10 s lang kein Eingang geschaltet hat
   if (millis() - lastInputAt > 10000) updateTick();
+  if (!restartPending && xhWifiRescue(net.ssid1[0] || net.ssid2[0], true)) scheduleRestart();
   if (restartPending && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
 }
