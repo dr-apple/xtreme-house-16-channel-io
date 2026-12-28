@@ -10,6 +10,7 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WiFiMulti.h>
 #include <ESP8266mDNS.h>
+#include <host_name.h>
 #include <ArduinoOTA.h>
 #include <Updater.h>
 #include <ESPAsyncTCP.h>
@@ -43,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.36"
+#define FW_VERSION "0.1.37"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -1424,16 +1425,14 @@ void setup() {
     WiFi.disconnect();
     WiFi.persistent(false);
   }
-  WiFi.hostname(gBase.c_str());
+  xhHostBegin(gMainName.c_str(), gBase.c_str());
   WiFi.setAutoReconnect(true);
   if (net.ssid1[0]) wifiMulti.addAP(net.ssid1, net.pass1);
   if (net.ssid2[0]) wifiMulti.addAP(net.ssid2, net.pass2);
   mqtt.setServer(net.mqttHost, net.mqttPort);
   mqtt.setBufferSize(1280);
   mqtt.setCallback(onMessage);
-  MDNS.begin(gBase.c_str());
-  ArduinoOTA.setHostname(gBase.c_str());
-  ArduinoOTA.begin();
+  ArduinoOTA.begin(false);  // den Namensdienst startet xhHostTick()
   setupWeb();
 }
 
@@ -1441,7 +1440,7 @@ void loop() {
   xhPowerResetLoop();
   wifiTick();
   xhWifiScanTick(true);  // die Suche von wifiMulti blockiert, läuft hier also nie gleichzeitig
-  MDNS.update();
+  xhHostTick(gMainName.c_str(), gBase.c_str());
   ArduinoOTA.handle();
   mqttConnectIfNeeded();
   mqtt.loop();

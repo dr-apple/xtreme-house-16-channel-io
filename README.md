@@ -47,7 +47,7 @@ Settings with configuration, network, security, backup, firmware and system:
 ## First start
 
 1. Power the device. Without Wi-Fi it opens the open setup network `xh16io-Setup` (no password) after 30 s. It switches off as soon as a Wi-Fi network is connected.
-2. Open `http://xh16io.local` (with your own device name `http://xh16io-<name>.local`) or the IP address from your router, and enter Wi-Fi and MQTT under *Settings → Network*. *Search Wi-Fi* lists the networks nearby, tap one to take over its name (from 0.1.35).
+2. Open `http://xh16io.local` (with your own device name `http://<device-name>.local`, e.g. `basement-panel.local`; up to 0.1.36 `http://xh16io-<name>.local`) or the IP address from your router, and enter Wi-Fi and MQTT under *Settings → Network*. *Search Wi-Fi* lists the networks nearby, tap one to take over its name (from 0.1.35).
 
 **Reset Wi-Fi:** switch the power off and on five times in a row (less than 10 s each). Only the Wi-Fi credentials are deleted, the setup network opens immediately (from 0.1.35).
 
