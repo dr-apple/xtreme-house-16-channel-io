@@ -77,6 +77,21 @@ This is how an input looks in Home Assistant:
 
 ![Input in Home Assistant](docs/images/ha-eingang.png)
 
+### Buttons in Home Assistant
+
+From 0.1.39 buttons are recognisable as buttons in Home Assistant: the gestures have the device class `button`, and the model is “Taster (Licht)” (button, light) or “Taster (Rollladen)” (button, shutter).
+
+Buttons whose names differ only at the end by number, position or direction share one device. Room and device type must be the same:
+
+| Channels in the same room | Device in Home Assistant |
+|---|---|
+| Light 1, Light 2, Light 3, Light 4 | **Light** with four buttons |
+| Light left, Light right | **Light** with two buttons |
+| Shutter open, Shutter close | **Shutter** with two buttons |
+| Light floor lamp | **Light floor lamp**, stays on its own |
+
+Grouping applies to numbers and to left, right, top, bottom, open, close, up, down and stop (and the German words). It covers the kind *Button* (*Single* and *Multi*), not the kind *Shutter*. Entity IDs and MQTT topics stay the same. Tested with Home Assistant 2026.12. Older versions move the entities only after a restart, or right away with the *xtreme house* integration from 0.1.62.
+
 ## MQTT
 
 | Topic | Content |

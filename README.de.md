@@ -77,6 +77,21 @@ So sieht ein Eingang in Home Assistant aus:
 
 ![Eingang in Home Assistant](docs/images/ha-eingang.png)
 
+### Taster in Home Assistant
+
+Ab 0.1.39 sind Taster in Home Assistant als Taster erkennbar: Die Gesten haben die Geräteklasse `button`, das Modell heißt „Taster (Licht)“ oder „Taster (Rollladen)“.
+
+Taster, die sich im Namen nur am Ende durch Nummer, Lage oder Richtung unterscheiden, stehen in einem gemeinsamen Gerät. Raum und Gewerk müssen gleich sein:
+
+| Kanäle im selben Raum | Gerät in Home Assistant |
+|---|---|
+| Licht 1, Licht 2, Licht 3, Licht 4 | **Licht** mit vier Tastern |
+| Licht links, Licht rechts | **Licht** mit zwei Tastern |
+| Rollladen öffnen, Rollladen schließen | **Rollladen** mit zwei Tastern |
+| Licht Stehlampe | **Licht Stehlampe**, bleibt für sich |
+
+Zusammengefasst wird bei Zahlen sowie links, rechts, oben, unten, vorne, hinten, mitte, öffnen, schließen, auf, zu, hoch, runter und stopp. Das gilt für die Art *Taster* (*Einzel* und *Mehrfach*), nicht für die Art *Rollladen*. Entity-IDs und MQTT-Topics bleiben gleich. Getestet mit Home Assistant 2026.12. Ältere Versionen hängen die Entitäten erst nach einem Neustart um oder sofort mit der Integration *xtreme house* ab 0.1.62.
+
 ## MQTT
 
 | Topic | Inhalt |

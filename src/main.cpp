@@ -44,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.38"
+#define FW_VERSION "0.1.39"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -601,16 +601,61 @@ static String tasterName(uint8_t i) {
   return roleOf(i);
 }
 
-// Ein HA-Gerät je Kanal, Name = Gerätename (Kanalname bzw. Auf-Kanal), Bereich = Raum des Kanals
-static String devJson(uint8_t i, const String &ident) {
-  (void)ident;
+// Bereich: Raum des Kanals, sonst der Raum des Hauptgeräts
+static String areaOf(uint8_t m) { return dev.room[m][0] ? String(dev.room[m]) : gMainRoom; }
+
+// Taster, die sich im Namen nur durch Nummer, Lage oder Richtung unterscheiden, gehören zu einem Gerät: „Licht 1“ bis
+// „Licht 4“ zu „Licht“, „Rollladen öffnen“ und „Rollladen schließen“ zu „Rollladen“. „Licht Stehlampe“ bleibt für sich.
+// Name des gemeinsamen Geräts, leer = der Kanal bleibt für sich
+static String groupName(uint8_t i) {
+  const uint8_t t = cfg.ch[i].type;
+  if (occupied(i) || (t != TYPE_TASTER && t != TYPE_TASTER_MEHR)) return "";
+  const String n = nx.name[i];
+  const int sp = n.lastIndexOf(' ');
+  if (sp <= 0) return "";
+  String last = n.substring(sp + 1);
+  bool num = last.length() > 0;
+  for (size_t k = 0; k < last.length(); k++) num = num && isDigit(last[k]);
+  if (num) return n.substring(0, sp);
+  last.toLowerCase();
+  last.replace("Ö", "ö");
+  static const char *const WORDS[] = {"links", "rechts", "oben", "unten", "vorne", "hinten", "mitte",
+                                      "öffnen", "schließen", "schliessen", "auf", "zu", "hoch", "runter", "stopp", "stop",
+                                      "left", "right", "top", "bottom", "open", "close", "up", "down"};
+  for (const char *w : WORDS)
+    if (last == w) return n.substring(0, sp);
+  return "";
+}
+
+// Erster Kanal der Gruppe, seine Nummer steht in der Kennung des Geräts (_g03). Ohne Gruppe der Kanal selbst
+static uint8_t groupLead(uint8_t i, bool *grouped = nullptr) {
+  uint8_t lead = i, n = 0;
+  const String name = groupName(i);
+  if (name.length()) {
+    const String area = areaOf(i);
+    for (uint8_t j = NUM_CH; j-- > 0;)
+      if (j == i || (cfg.ch[j].gewerk == cfg.ch[i].gewerk && groupName(j) == name && areaOf(j) == area)) lead = j, n++;
+  }
+  if (grouped) *grouped = n > 1;
+  return n > 1 ? lead : i;
+}
+
+// Name des Kanals in seinem Gerät: „Licht 4“ im Gerät „Licht“ heißt „4“, in Home Assistant wieder „Licht 4“
+static String nameInGroup(uint8_t i) {
+  return String(nx.name[i]).substring(groupName(i).length() + 1);
+}
+
+// HA-Gerät eines Kanals: eigenes Gerät (Name = Kanalname) oder das gemeinsame seiner Gruppe
+static String devJson(uint8_t i) {
   // Zu-Eingang eines Rollladens gehört zum Gerät des Auf-Kanals (ein Gerät je Rollladen)
-  const uint8_t m = occupied(i) ? i - 1 : i;
-  String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + chId(m) +
-             "\"],\"name\":\"" + String(nx.name[m]) +
-             "\",\"model\":\"16-Kanal Eingang\",\"manufacturer\":\"xtreme house\"";
-  // Bereich: Raum des Geräts, sonst der Ort des Hauptgeräts
-  const String area = dev.room[m][0] ? String(dev.room[m]) : gMainRoom;
+  bool grouped;
+  const uint8_t m = occupied(i) ? i - 1 : groupLead(i, &grouped);
+  if (occupied(i)) grouped = false;
+  const String model = isTaster(m) ? String("Taster (") + GEWERKE[cfg.ch[m].gewerk].name + ")" : String("16-Kanal Eingang");
+  String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + (grouped ? "g" + chId(m).substring(2) : chId(m)) +
+             "\"],\"name\":\"" + (grouped ? groupName(i) : String(nx.name[m])) +
+             "\",\"model\":\"" + model + "\",\"manufacturer\":\"xtreme house\"";
+  const String area = areaOf(m);
   if (area.length()) s += ",\"suggested_area\":\"" + area + "\"";
   return s + "}";
 }
@@ -624,12 +669,15 @@ static void publishDiscovery(uint8_t i) {
   const String topic = "homeassistant/binary_sensor/" + uid + "/config";
 
   // Entitätsname = Rolle (Auf/Zu) bei Rollladen/Leinwand, sonst der Gerätename selbst (Einzeltaster, Schalter)
-  const String tn = tasterName(i);
+  bool grouped;
+  groupLead(i, &grouped);
+  const String tn = grouped ? nameInGroup(i) : tasterName(i);
   const String role = tn.length() ? String("\"name\":\"") + tn + "\"" : String("\"name\":null");
   if (enabled(i)) {
     String p = "{" + role + ",\"has_entity_name\":true,\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
-               "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" + GEWERKE[cfg.ch[i].gewerk].icon +
-               "\"," + devJson(i, id) + "}";
+               "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" +
+               (isTaster(i) ? "mdi:gesture-tap-button" : GEWERKE[cfg.ch[i].gewerk].icon) +
+               "\"," + devJson(i) + "}";
     pub(topic, p);
   } else {
     clearTopic(topic);
@@ -644,7 +692,7 @@ static void publishDiscovery(uint8_t i) {
     if (wanted) {
       pub(evTopic, "{\"name\":\"" + (tn.length() ? tn + " " : String("")) + label[k] + "\",\"has_entity_name\":true,\"unique_id\":\"" + uid + "_" + ev[k] +
                        "\",\"state_topic\":\"" + gBase + "/" + id + "/event/" + ev[k] + "\",\"event_types\":[\"" + ev[k] +
-                       "\"],\"icon\":\"mdi:gesture-tap-button\"," + devJson(i, id) + "}");
+                       "\"],\"device_class\":\"button\",\"icon\":\"mdi:gesture-tap-button\"," + devJson(i) + "}");
     } else {
       clearTopic(evTopic);
     }
