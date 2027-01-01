@@ -145,7 +145,7 @@ function loadNetz(){
 }
 
 // Vorschläge für die Raumauswahl; eigene Namen sind immer möglich
-var ROOMS=["Wohnzimmer","Schlafzimmer","Küche","Esszimmer","Bad","Gäste-WC","Flur","Büro","Labor","Kinderzimmer","Keller","Garage","Hauswirtschaftsraum","Dachboden","Garten","Terrasse"];
+var ROOMS=["Wohnzimmer","Schlafzimmer","Küche","Esszimmer","Bad","Gäste-WC","Flur","Treppenhaus","Büro","Labor","Kinderzimmer","Keller","Garage","Hauswirtschaftsraum","Dachboden","Garten","Terrasse"];
 function isRoomPreset(r){return !r||ROOMS.indexOf(r)>=0;}
 function roomOpts(cur,own){
   var o='<option value=""'+(!cur?' selected':'')+'>'+esc(t("raumKeiner"))+'</option>';
