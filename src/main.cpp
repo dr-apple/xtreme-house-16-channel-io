@@ -44,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.39"
+#define FW_VERSION "0.1.40"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -744,8 +744,20 @@ static void loadDefaults() {
 static void loadConfig() {
   EEPROM.get(0, cfg);
   if (cfg.magic != CFG_MAGIC) loadDefaults();
+  // Lief vorher eine andere Firmware, kann ein Teil der Kanäle überschrieben sein. Ein unbekannter Typ oder ein
+  // unbekanntes Gewerk führte beim Anmelden in Home Assistant zum Absturz, immer wieder. Solche Kanäle abschalten
+  bool damaged = false;
+  for (uint8_t i = 0; i < NUM_CH; i++) {
+    ChCfg &c = cfg.ch[i];
+    if (c.type <= TYPE_ROLLLADEN1 && c.gewerk < NUM_GEW) continue;
+    damaged = true;
+    memset(&c, 0, sizeof(c));
+    c.laufzeit = c.laufzeit_zu = 5;
+  }
   EEPROM.get(NMX_OFF, nx);
   if (nx.magic != NMX_MAGIC) {
+    // Die langen Namen schreibt jede Version seit Langem mit. Fehlen sie auch, war hier eine fremde Firmware: alles neu
+    if (damaged) loadDefaults();
     // Erste Umstellung: alte 12-Zeichen-Namen übernehmen
     for (uint8_t i = 0; i < NUM_CH; i++) {
       cfg.ch[i].name[12] = 0;
