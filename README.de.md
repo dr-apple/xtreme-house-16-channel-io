@@ -51,6 +51,8 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherheit, Sicherung, Firmware und S
 
 **Mehrere Module:** Die MQTT-Kennung wird aus dem Gerätenamen gebildet, jedes Modul braucht deshalb einen eigenen Namen. Bis 0.1.37 zählten nur die ersten 16 Zeichen, „16 Kanal Eingang Modul 2“ und „… Modul 3“ bekamen dieselbe Kennung. Ab 0.1.38 zählt der ganze Name. Vorhandene Geräte behalten nach dem Update ihre Kennung, bis du sie umbenennst. Beim Umbenennen entsteht in Home Assistant ein neues Gerät.
 
+**Adresse des Eingangs-Bausteins:** Das Modul sucht den MCP23017 beim Start selbst auf den Adressen `0x20` bis `0x27` und nimmt den ersten, der antwortet (ab 0.1.42, vorher nur `0x20`). `GET /api/state` zeigt die Adresse unter `sys.i2c` als Dezimalzahl, `0` heißt: keiner gefunden, dann kommt kein Tastendruck an.
+
 **WLAN zurücksetzen:** Fünfmal kurz hintereinander den Strom aus- und einschalten (jeweils unter 10 s). Nur die WLAN-Daten werden gelöscht, das Setup-Netz öffnet sich sofort (ab 0.1.35).
 
 **Update-Prüfung vor 0.1.35:** GitHub hat am 26.12.2026 das Zertifikat gewechselt. Ältere Versionen melden beim Prüfen seitdem `http -1`. Dann einmal die neue Firmware-Datei unter *Einstellungen → Firmware* hochladen oder das Update in Home Assistant installieren.

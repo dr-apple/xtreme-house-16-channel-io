@@ -51,6 +51,8 @@ Settings with configuration, network, security, backup, firmware and system:
 
 **Several modules:** the MQTT ID is built from the device name, so every module needs its own name. Up to 0.1.37 only the first 16 characters counted, so “16 Kanal Eingang Modul 2” and “… Modul 3” got the same ID. From 0.1.38 the whole name counts. Existing devices keep their ID after the update until you rename them. Renaming creates a new device in Home Assistant.
 
+**Input chip address:** at startup the module looks for the MCP23017 on the addresses `0x20` to `0x27` and uses the first one that answers (from 0.1.42, before that only `0x20`). `GET /api/state` shows the address under `sys.i2c` as a decimal number, `0` means none was found and no button press will arrive.
+
 **Reset Wi-Fi:** switch the power off and on five times in a row (less than 10 s each). Only the Wi-Fi credentials are deleted, the setup network opens immediately (from 0.1.35).
 
 **Update check before 0.1.35:** GitHub changed its certificate on 26 December 2026. Older versions report `http -1` since then. Upload the new firmware file once under *Settings → Firmware*, or install the update in Home Assistant.

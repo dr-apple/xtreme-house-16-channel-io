@@ -44,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.41"
+#define FW_VERSION "0.1.42"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -62,7 +62,8 @@ static String gBase = BASE_DEFAULT;
 static String gMainName = "";  // Gerätename (leer = Standardname), bildet die MQTT-Kennung
 static String gMainRoom = "";  // Raum des Hauptgeräts in HA
 static const uint8_t NUM_CH = 16;
-static const uint8_t MCP_ADDR = 0x20;
+static uint8_t mcpAddr = 0x20;  // per Brücken am Modul 0x20 bis 0x27, s. mcpFind
+static bool mcpFound = false;
 static const uint32_t CFG_MAGIC = 0x494E3136;  // "IN16" - Kanalkonfig
 static const uint32_t NET_MAGIC = 0x4E455431;  // "NET1" - WLAN/MQTT
 static const int NET_OFF = 320;                // Offset nach der Kanalkonfig
@@ -163,14 +164,28 @@ static uint32_t restartAt = 0;
 // ---------------------------------------------------------------- MCP23017 (Eingänge)
 // Register bei IOCON.BANK=0: IODIRA/B, GPPUA/B (Pull-up), GPIOA/B (Pegel)
 static void mcpWrite(uint8_t reg, uint8_t v) {
-  Wire.beginTransmission(MCP_ADDR);
+  Wire.beginTransmission(mcpAddr);
   Wire.write(reg);
   Wire.write(v);
   Wire.endTransmission();
 }
 
+// Adresse des Eingangs-Bausteins suchen. Direkt nach dem Einschalten antwortet er manchmal noch nicht
+static void mcpFind() {
+  for (uint8_t n = 0; n < 5 && !mcpFound; n++) {
+    if (n) delay(50);
+    for (uint8_t a = 0x20; a <= 0x27 && !mcpFound; a++) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() != 0) continue;
+      mcpAddr = a;
+      mcpFound = true;
+    }
+  }
+}
+
 static void mcpInit() {
   Wire.begin(4, 5);  // SDA GPIO4, SCL GPIO5
+  mcpFind();
   mcpWrite(0x00, 0xFF);  // IODIRA: alles Eingang
   mcpWrite(0x01, 0xFF);  // IODIRB
   mcpWrite(0x0C, 0xFF);  // GPPUA: Pull-up an
@@ -179,10 +194,10 @@ static void mcpInit() {
 
 // Kanal i (0..15) = Pin i: Kanal 1..8 = A0..A7, Kanal 9..16 = B0..B7
 static bool mcpRead(uint8_t ab[2]) {
-  Wire.beginTransmission(MCP_ADDR);
+  Wire.beginTransmission(mcpAddr);
   Wire.write(0x12);  // GPIOA
   if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((uint8_t)MCP_ADDR, (uint8_t)2) != 2) return false;
+  if (Wire.requestFrom((uint8_t)mcpAddr, (uint8_t)2) != 2) return false;
   ab[0] = Wire.read();
   ab[1] = Wire.read();
   return true;
@@ -455,10 +470,10 @@ static void IRAM_ATTR i2cStop() {
 
 static bool IRAM_ATTR isrRead(uint8_t &a, uint8_t &b) {
   i2cStart();
-  bool good = i2cWrite(MCP_ADDR << 1) && i2cWrite(0x12);  // ab GPIOA
+  bool good = i2cWrite(mcpAddr << 1) && i2cWrite(0x12);  // ab GPIOA
   if (good) {
     i2cStart();
-    good = i2cWrite((MCP_ADDR << 1) | 1);
+    good = i2cWrite((mcpAddr << 1) | 1);
     if (good) {
       a = i2cReadByte(true);
       b = i2cReadByte(false);
@@ -946,6 +961,7 @@ static void sendState(AsyncWebServerRequest *req) {
   sys["ap"] = apOn;
   sys["mqtt"] = mqtt.connected();
   sys["reset"] = ESP.getResetReason();
+  sys["i2c"] = mcpFound ? mcpAddr : 0;  // 0 = Eingangs-Baustein nicht gefunden
   JsonArray ch = d.createNestedArray("ch");
   for (uint8_t i = 0; i < NUM_CH; i++) {
     JsonObject o = ch.createNestedObject();
