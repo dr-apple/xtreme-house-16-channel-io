@@ -19,6 +19,7 @@ Die 16 Eingänge sind Taster, Wandschalter oder Rollladen-Tasten. Das Modul meld
 
 - 16 Eingänge: Schalter, Taster oder Rollladen (Auf-/Zu-Eingänge mit Laufzeit)
 - Gewerke: Licht, Licht dimmen, Heizlüfter, Elektrische Heizung, Ventilator, Steckdose, Pumpe, Ventil, Rollladen, Garagentor, Leinwand, Sirene, Lautsprecher, Subwoofer, Summer, Türöffner, Frei
+- Melder (ab 0.1.43): Tür, Fenster, Tor, Briefkasten und Bewegungsmelder, in Home Assistant als echte Sensoren mit offen/geschlossen bzw. Bewegung
 - Gesten pro Eingang: einzeln, doppelt, dreifach, lang und Kombi (zwei Taster gleichzeitig)
 - MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
@@ -43,6 +44,21 @@ Einstellungen mit Konfiguration, Netzwerk, Sicherheit, Sicherung, Firmware und S
 *Konfiguration*: Haltezeit für den Langdruck und die Art jedes Kanals (Aus, Schalter, Rollladen, Taster). Ein Rollladen kann zwei Taster oder einen haben:
 
 ![Konfiguration](docs/images/web-konfiguration.jpg)
+
+### Türkontakte und Bewegungsmelder
+
+Ab 0.1.43: Wähle als Gewerk *Tür*, *Fenster*, *Tor*, *Briefkasten* oder *Bewegungsmelder*. Der Kanal ist dann ein Melder und sendet keine Tastenmuster:
+
+![Melder](docs/images/web-melder.jpg)
+
+| Gewerk | Geräteklasse in HA | `ON` bedeutet |
+|---|---|---|
+| Tür, Tor | `door` | offen |
+| Fenster | `window` | offen |
+| Briefkasten | `opening` | offen |
+| Bewegungsmelder | `motion` | Bewegung |
+
+Normalerweise ist der Kontakt bei geschlossener Tür geschlossen, und ein Bewegungsmelder schließt ihn bei Bewegung. Ist es bei dir umgekehrt, stellst du das beim Kanal um. Nach einem Neustart meldet das Modul erst, wenn es den Kontakt sicher gelesen hat, eine geschlossene Tür erscheint also nicht kurz als offen.
 
 ## Erste Inbetriebnahme
 

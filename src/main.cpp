@@ -44,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.42"
+#define FW_VERSION "0.1.43"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -93,7 +93,15 @@ static const Gewerk GEWERKE[] = {
     {"Türöffner", "mdi:door-open"},
     {"Leinwand", "mdi:projector-screen"},
     {"Licht dimmen", "mdi:lightbulb-on"},
+    // Ab hier Melder: sie berichten einen Zustand, statt etwas zu schalten (isMelder)
+    {"Tür", ""},  // ohne Symbol: Home Assistant zeigt dann offen und geschlossen verschieden an
+    {"Fenster", ""},
+    {"Tor", "mdi:gate"},
+    {"Briefkasten", "mdi:mailbox"},
+    {"Bewegungsmelder", ""},
 };
+static const uint8_t G_MELDER = 17, G_BEWEGUNG = 21;  // erstes Melder-Gewerk, Bewegungsmelder
+static const char *const MELDER_CLASS[] = {"door", "window", "door", "opening", "motion"};
 static const uint8_t NUM_GEW = sizeof(GEWERKE) / sizeof(GEWERKE[0]);
 static const uint8_t G_SUMMER = 13;
 static const uint8_t G_TUEROEFFNER = 14;
@@ -135,7 +143,7 @@ struct GlobalCfg { uint32_t magic; uint16_t holdMs; uint8_t longRelease; };
 static GlobalCfg gl;
 static const int GLOB_OFF = 1100;
 // Kanalnamen bis 24 Zeichen, eigener Bereich, damit die übrigen EEPROM-Offsets (WLAN, Räume) gleich bleiben
-struct NameX { uint32_t magic; char name[NUM_CH][25]; uint8_t inv[NUM_CH]; };  // inv: 1 = Auf/Zu vertauscht (nur Rollladen-Auf-Kanal)
+struct NameX { uint32_t magic; char name[NUM_CH][25]; uint8_t inv[NUM_CH]; };  // inv: 1 = Auf/Zu vertauscht (Rollladen-Auf-Kanal) oder Kontakt umgekehrt (Melder)
 static NameX nx;
 static const int NMX_OFF = 1200;
 static const uint32_t NMX_MAGIC = 0x4E4D5831;  // "NMX1"
@@ -223,9 +231,14 @@ static bool occupied(uint8_t i) { return i > 0 && isRollladen(i - 1); }
 static bool enabled(uint8_t i) {
   return occupied(i) || cfg.ch[i].type != TYPE_AUS;
 }
+// Melder: Türen, Fenster und Bewegungsmelder melden offen/geschlossen bzw. Bewegung, nie Tastenmuster
+static bool isMelder(uint8_t i) { return enabled(i) && !occupied(i) && cfg.ch[i].gewerk >= G_MELDER; }
+// Zustand für Home Assistant. Tür, Fenster, Tor, Briefkasten: an = offen, normal ist der Kontakt bei geschlossener
+// Tür geschlossen. Bewegungsmelder: an = Bewegung, normal schließt er dabei den Kontakt. inv dreht beides um
+static bool melderOn(uint8_t i) { return inOn[i] == (nx.inv[i] == 1) ? cfg.ch[i].gewerk != G_BEWEGUNG : cfg.ch[i].gewerk == G_BEWEGUNG; }
 // Taster senden Tastenmuster: Rollladen-Taster, Taster und der Zu-Eingang eines Rollladens
 static bool isTaster(uint8_t i) {
-  return enabled(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
+  return enabled(i) && !isMelder(i) && (occupied(i) || cfg.ch[i].type >= TYPE_ROLLLADEN);
 }
 // Gewerke mit fester Gestenlogik (Einzel, Doppel, Lang immer): Licht dimmen und Rollladen
 static const uint8_t GEW_LICHT_DIMM = 16, GEW_ROLLLADEN = 6;
@@ -281,7 +294,14 @@ static void publishKombi(uint8_t a, uint8_t b) {
 
 // Entprellung: Zustand muss 5 Scans (50 ms) stabil anliegen; danach Tastenmuster auswerten
 static uint32_t lastInputAt = 0;  // letzte Änderung an einem Eingang
+// Erst nach einigen Abtastungen steht fest, ob eine Tür offen ist. Vorher meldet ein Melder nichts,
+// sonst sähe jeder Neustart kurz wie eine offene Tür aus
+static uint8_t scanCount = 0;
+static const uint8_t SCAN_READY = 10;
 static void scanStep(uint16_t in, uint32_t now) {
+  if (scanCount < SCAN_READY && ++scanCount == SCAN_READY)
+    for (uint8_t i = 0; i < NUM_CH; i++)
+      if (isMelder(i)) publishInput(i);
   for (uint8_t i = 0; i < NUM_CH; i++) {
     const bool active = (in >> i) & 1;
     if (active != inOn[i]) {
@@ -593,7 +613,9 @@ static void pub(const String &topic, const String &payload, bool retain = true) 
 
 static void publishInput(uint8_t i) {
   if (!enabled(i)) return;
-  pub(String(gBase) + "/" + chId(i) + "/state", inOn[i] ? "ON" : "OFF");
+  const bool melder = isMelder(i);
+  if (melder && scanCount < SCAN_READY) return;
+  pub(String(gBase) + "/" + chId(i) + "/state", (melder ? melderOn(i) : inOn[i]) ? "ON" : "OFF");
 }
 
 
@@ -666,7 +688,9 @@ static String devJson(uint8_t i) {
   bool grouped;
   const uint8_t m = occupied(i) ? i - 1 : groupLead(i, &grouped);
   if (occupied(i)) grouped = false;
-  const String model = isTaster(m) ? String("Taster (") + GEWERKE[cfg.ch[m].gewerk].name + ")" : String("16-Kanal Eingang");
+  const String model = isTaster(m)   ? String("Taster (") + GEWERKE[cfg.ch[m].gewerk].name + ")"
+                       : isMelder(m) ? String("Melder (") + GEWERKE[cfg.ch[m].gewerk].name + ")"
+                                     : String("16-Kanal Eingang");
   String s = String("\"device\":{\"identifiers\":[\"") + gBase + "_" + (grouped ? "g" + chId(m).substring(2) : chId(m)) +
              "\"],\"name\":\"" + (grouped ? groupName(i) : String(nx.name[m])) +
              "\",\"model\":\"" + model + "\",\"manufacturer\":\"xtreme house\"";
@@ -690,9 +714,11 @@ static void publishDiscovery(uint8_t i) {
   const String role = tn.length() ? String("\"name\":\"") + tn + "\"" : String("\"name\":null");
   if (enabled(i)) {
     String p = "{" + role + ",\"has_entity_name\":true,\"unique_id\":\"" + uid + "\",\"state_topic\":\"" + gBase + "/" + id +
-               "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"icon\":\"" +
-               (isTaster(i) ? "mdi:gesture-tap-button" : GEWERKE[cfg.ch[i].gewerk].icon) +
-               "\"," + devJson(i) + "}";
+               "/state\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\",";
+    const char *icon = isTaster(i) ? "mdi:gesture-tap-button" : GEWERKE[cfg.ch[i].gewerk].icon;
+    if (isMelder(i)) p += String("\"device_class\":\"") + MELDER_CLASS[cfg.ch[i].gewerk - G_MELDER] + "\",";
+    if (icon[0]) p += String("\"icon\":\"") + icon + "\",";
+    p += devJson(i) + "}";
     pub(topic, p);
   } else {
     clearTopic(topic);
@@ -972,6 +998,7 @@ static void sendState(AsyncWebServerRequest *req) {
     o["rl"] = isRollladen(i);
     o["en"] = enabled(i);
     o["on"] = inOn[i];
+    if (isMelder(i)) o["m"] = melderOn(i);  // Zustand wie in Home Assistant: offen bzw. Bewegung
   }
   req->send(200, "application/json", jsonStr(d));
 }
@@ -1049,8 +1076,12 @@ static void applyChannelsJson(JsonArrayConst ch) {
     if (o.containsKey("n") && o["n"].is<const char *>()) copyStr(nx.name[i], sizeof(nx.name[i]), cleanName(String(o["n"].as<const char *>())));
     if (o.containsKey("g")) {
       int g = o["g"].as<int>();
-      c.gewerk = (g >= 0 && g < NUM_GEW) ? g : 0;
+      g = (g >= 0 && g < NUM_GEW) ? g : 0;
+      // Wird aus einem Rollladen ein Melder, gilt das alte Auf/Zu vertauscht nicht mehr
+      if (g >= G_MELDER && c.gewerk < G_MELDER && !o.containsKey("inv")) nx.inv[i] = 0;
+      c.gewerk = g;
     }
+    if (c.gewerk >= G_MELDER && c.type > TYPE_SCHALTER) c.type = TYPE_SCHALTER;
   }
 }
 

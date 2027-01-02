@@ -19,6 +19,7 @@ The 16 inputs are switches, push buttons or shutter buttons. The module reports 
 
 - 16 inputs: switches, push buttons or shutters (open/close inputs with run time)
 - Device types: light, dimmed light, fan heater, electric heating, fan, socket, pump, valve, shutter, garage door, projector screen, siren, speaker, subwoofer, buzzer, door opener, free
+- Sensors (from 0.1.43): door, window, gate, mailbox and motion sensor, in Home Assistant as real sensors with open/closed or motion
 - Gestures per input: single, double, triple, long and combo (two buttons at once)
 - MQTT discovery for Home Assistant, the room is passed as area
 - Web interface in German and English, light and dark theme
@@ -43,6 +44,21 @@ Settings with configuration, network, security, backup, firmware and system:
 *Configuration*: hold time for the long press and the type of each channel (off, switch, shutter, button). A shutter can use two buttons or one:
 
 ![Configuration](docs/images/web-konfiguration.jpg)
+
+### Door contacts and motion sensors
+
+From 0.1.43: choose *Door*, *Window*, *Gate*, *Mailbox* or *Motion sensor* as device type. The channel is then a sensor and sends no gestures:
+
+![Sensors](docs/images/web-melder.jpg)
+
+| Device type | Device class in HA | `ON` means |
+|---|---|---|
+| Door, gate | `door` | open |
+| Window | `window` | open |
+| Mailbox | `opening` | open |
+| Motion sensor | `motion` | motion |
+
+Normally the contact is closed while the door is shut, and a motion sensor closes it on motion. If yours works the other way round, switch it in the channel settings. After a restart the module only reports once it has read the contact reliably, so a shut door does not briefly show as open.
 
 ## First start
 
