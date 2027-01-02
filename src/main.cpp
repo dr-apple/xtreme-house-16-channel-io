@@ -44,7 +44,7 @@
 #endif
 
 #define BASE_DEFAULT "xh16io"
-#define FW_VERSION "0.1.43"
+#define FW_VERSION "0.1.44"
 #define UPD_REPO "dr-apple/xtreme-house-16-channel-io"
 #define FW_USER_AGENT "xh16io-firmware"
 // Größerer Stapel für die Verschlüsselung, weil der Hardware-Timer für die Eingänge sie unterbricht
@@ -132,12 +132,13 @@ struct NetCfg {
 };
 static NetCfg net;
 
-struct RoomCfg {
-  uint32_t magic;
-  char room[NUM_CH][17];  // Raum pro Kanal (= Gerät), für Home Assistant (suggested_area)
-};
+// Raum pro Kanal (= Gerät), für Home Assistant (suggested_area)
+struct RoomCfgOld { uint32_t magic; char room[NUM_CH][17]; };  // bis 0.1.43, höchstens 16 Byte
+struct RoomCfg { uint32_t magic; char room[NUM_CH][33]; };     // 24 Zeichen, Umlaute brauchen je 2 Byte
 static RoomCfg dev;
-static const int DEV_OFF = 700;
+static const int DEV_OFF = 700;     // alter Platz, wird weiter mitgeschrieben
+static const int ROOM_OFF = 2200;   // neuer Platz hinter den Tasternamen (1700 bis 2104)
+static const uint32_t ROOM_MAGIC = 0x524F4D31;  // "ROM1"
 // Globale Tastereinstellungen
 struct GlobalCfg { uint32_t magic; uint16_t holdMs; uint8_t longRelease; };
 static GlobalCfg gl;
@@ -782,6 +783,26 @@ static void loadDefaults() {
   }
 }
 
+// Länge beim Kürzen auf max Byte, ohne ein Zeichen zu durchschneiden: halbe Umlaute sind kein gültiges UTF-8
+static size_t utf8Cut(const String &s, size_t max) {
+  size_t len = s.length();
+  if (len <= max) return len;
+  len = max;
+  while (len && ((uint8_t)s[len] & 0xC0) == 0x80) len--;
+  return len;
+}
+
+// Halben Umlaut am Ende entfernen, den Versionen bis 0.1.43 beim Kürzen gespeichert haben
+static void fixUtf8End(char *s) {
+  const size_t n = strlen(s);
+  size_t i = n;
+  while (i && ((uint8_t)s[i - 1] & 0xC0) == 0x80) i--;
+  if (!i) return;
+  const uint8_t c = s[i - 1];
+  const size_t need = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+  if (need > 1 && n - (i - 1) < need) s[i - 1] = 0;
+}
+
 static void loadConfig() {
   EEPROM.get(0, cfg);
   if (cfg.magic != CFG_MAGIC) loadDefaults();
@@ -807,13 +828,13 @@ static void loadConfig() {
     }
     nx.magic = NMX_MAGIC;
   }
-  for (uint8_t i = 0; i < NUM_CH; i++) nx.name[i][24] = 0;
+  for (uint8_t i = 0; i < NUM_CH; i++) nx.name[i][24] = 0, fixUtf8End(nx.name[i]);
   EEPROM.get(TNM_OFF, tx);
   if (tx.magic != TNM_MAGIC) {
     memset(tx.tname, 0, sizeof(tx.tname));
     tx.magic = TNM_MAGIC;
   }
-  for (uint8_t i = 0; i < NUM_CH; i++) tx.tname[i][24] = 0;
+  for (uint8_t i = 0; i < NUM_CH; i++) tx.tname[i][24] = 0, fixUtf8End(tx.tname[i]);
 }
 
 static void saveConfig() {
@@ -828,7 +849,7 @@ static void saveConfig() {
 
 static void copyStr(char *dst, size_t n, const String &s) {
   memset(dst, 0, n);
-  s.substring(0, n - 1).toCharArray(dst, n);
+  memcpy(dst, s.c_str(), utf8Cut(s, n - 1));
 }
 
 static void loadNet() {
@@ -849,17 +870,29 @@ static void loadNet() {
 }
 
 static void loadDev() {
-  EEPROM.get(DEV_OFF, dev);
-  if (dev.magic != DEV_MAGIC) {
+  EEPROM.get(ROOM_OFF, dev);
+  if (dev.magic != ROOM_MAGIC) {
+    // Erste Umstellung: Räume vom alten Platz übernehmen
     memset(&dev, 0, sizeof(dev));
-    dev.magic = DEV_MAGIC;
+    dev.magic = ROOM_MAGIC;
+    RoomCfgOld old;
+    EEPROM.get(DEV_OFF, old);
+    if (old.magic == DEV_MAGIC)
+      for (uint8_t i = 0; i < NUM_CH; i++) {
+        old.room[i][16] = 0;
+        copyStr(dev.room[i], sizeof(dev.room[i]), String(old.room[i]));
+      }
   }
-  for (uint8_t i = 0; i < NUM_CH; i++) dev.room[i][16] = 0;
+  for (uint8_t i = 0; i < NUM_CH; i++) dev.room[i][32] = 0, fixUtf8End(dev.room[i]);
 }
 
 static void saveDev() {
-  dev.magic = DEV_MAGIC;
-  EEPROM.put(DEV_OFF, dev);
+  dev.magic = ROOM_MAGIC;
+  EEPROM.put(ROOM_OFF, dev);
+  RoomCfgOld old;  // gekürzt für ältere Versionen
+  old.magic = DEV_MAGIC;
+  for (uint8_t i = 0; i < NUM_CH; i++) copyStr(old.room[i], sizeof(old.room[i]), String(dev.room[i]));
+  EEPROM.put(DEV_OFF, old);
   EEPROM.commit();
 }
 
@@ -1006,7 +1039,7 @@ static void sendState(AsyncWebServerRequest *req) {
 static void sendConfig(AsyncWebServerRequest *req) {
   AUTH_OR_RETURN(req);
   if (busyChecking(req)) return;
-  DynamicJsonDocument d(3072);
+  DynamicJsonDocument d(5120);
   d["id"] = gBase;
   d["name"] = gMainName;
   d["groom"] = gMainRoom;
@@ -1093,8 +1126,11 @@ struct NameCfg {
   char gname[25];   // Gerätename des Hauptgeräts
   char groom[25];   // Raum des Hauptgeräts
 };
-static const int NAME_OFF = 980;  // EEPROM bis 2048 Byte erweitert
+static const int NAME_OFF = 980;
 static const uint32_t NAME_MAGIC = 0x4E414D31;  // "NAM1"
+static_assert(NET_OFF >= (int)sizeof(Cfg) && DEV_OFF >= NET_OFF + (int)sizeof(NetCfg) && NAME_OFF >= DEV_OFF + (int)sizeof(RoomCfgOld), "EEPROM: Überlappung");
+static_assert(GLOB_OFF >= NAME_OFF + (int)sizeof(NameCfg) && NMX_OFF >= GLOB_OFF + (int)sizeof(GlobalCfg) && AUTH_OFF >= NMX_OFF + (int)sizeof(NameX), "EEPROM: Überlappung");
+static_assert(TNM_OFF >= AUTH_OFF + (int)sizeof(XhWebAuth) && ROOM_OFF >= TNM_OFF + (int)sizeof(TNameX) && ROOM_OFF + (int)sizeof(RoomCfg) <= 4096, "EEPROM: Überlappung");
 static bool renamePending = false;
 // Bis 0.1.37 hatte die Kennung höchstens 16 Zeichen vom Namen. Vorhandene Geräte behalten sie, damit in
 // Home Assistant nichts neu entsteht. Erst ein neuer Name bekommt die volle Länge
@@ -1103,11 +1139,13 @@ static const size_t SLUG_OLD = 16, SLUG_MAX = 48;
 
 static String cleanName(const String &in) {
   String o;
-  for (size_t i = 0; i < in.length() && o.length() < 24; i++) {
+  for (size_t i = 0; i < in.length() && o.length() < 64; i++) {
     const char c = in[i];
     if (c == '"' || c == '\\' || (uint8_t)c < 32) continue;
     o += c;
   }
+  o.trim();
+  o = o.substring(0, utf8Cut(o, 24));
   o.trim();
   return o;
 }
@@ -1226,7 +1264,7 @@ static void applyConfig(AsyncWebServerRequest *req) {
   const String body = takeBody(req);
   if (busyChecking(req)) return;
   AUTH_OR_RETURN(req);
-  DynamicJsonDocument d(4096);
+  DynamicJsonDocument d(6144);
   if (deserializeJson(d, body)) {
     req->send(400, "application/json", "{\"ok\":false}");
     return;
@@ -1297,7 +1335,7 @@ static void applyNetwork(AsyncWebServerRequest *req) {
 
 // ---------------------------------------------------------------- Export / Import
 static String configPlainJson(bool secrets) {
-  DynamicJsonDocument d(3072);
+  DynamicJsonDocument d(5120);
   d["hold"] = gl.holdMs;
   d["longRelease"] = gl.longRelease ? true : false;
   JsonArray ch = d.createNestedArray("ch");
@@ -1365,7 +1403,7 @@ static void applyImport(AsyncWebServerRequest *req) {
     req->send(400, "application/json", "{\"ok\":false,\"err\":\"format\"}");
     return;
   }
-  DynamicJsonDocument pd(3072);
+  DynamicJsonDocument pd(5120);
   JsonObjectConst root;
   if (d["encrypted"] | false) {
     const String pass = d["pass"] | "";
@@ -1516,7 +1554,8 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nxh16io start, Version " FW_VERSION);
-  EEPROM.begin(2048);
+  // Ganzer Sektor. Bis 0.1.43 nur 2048: Die Tasternamen (bis 2104) passten nicht hinein und wurden nie gespeichert
+  EEPROM.begin(4096);
   EEPROM.get(AUTH_OFF, auth);
   if (auth.enabled != 1) auth.enabled = 0;  // frisches EEPROM ist 0xFF
   loadConfig();

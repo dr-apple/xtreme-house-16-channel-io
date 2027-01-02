@@ -21,7 +21,7 @@ Die 16 Eingänge sind Taster, Wandschalter oder Rollladen-Tasten. Das Modul meld
 - Gewerke: Licht, Licht dimmen, Heizlüfter, Elektrische Heizung, Ventilator, Steckdose, Pumpe, Ventil, Rollladen, Garagentor, Leinwand, Sirene, Lautsprecher, Subwoofer, Summer, Türöffner, Frei
 - Melder (ab 0.1.43): Tür, Fenster, Tor, Briefkasten und Bewegungsmelder, in Home Assistant als echte Sensoren mit offen/geschlossen bzw. Bewegung
 - Gesten pro Eingang: einzeln, doppelt, dreifach, lang und Kombi (zwei Taster gleichzeitig)
-- MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben
+- MQTT-Discovery für Home Assistant, der Raum wird als Bereich übergeben. Raumnamen dürfen 24 Zeichen lang sein (ab 0.1.44, vorher 16)
 - Weboberfläche auf Deutsch und Englisch, hell und dunkel
 - Export und Import der Konfiguration, Zugangsdaten optional verschlüsselt
 - Update-Prüfung gegen die GitHub-Releases oder Upload einer Firmware-Datei

@@ -21,7 +21,7 @@ The 16 inputs are switches, push buttons or shutter buttons. The module reports 
 - Device types: light, dimmed light, fan heater, electric heating, fan, socket, pump, valve, shutter, garage door, projector screen, siren, speaker, subwoofer, buzzer, door opener, free
 - Sensors (from 0.1.43): door, window, gate, mailbox and motion sensor, in Home Assistant as real sensors with open/closed or motion
 - Gestures per input: single, double, triple, long and combo (two buttons at once)
-- MQTT discovery for Home Assistant, the room is passed as area
+- MQTT discovery for Home Assistant, the room is passed as area. Room names can have 24 characters (from 0.1.44, 16 before)
 - Web interface in German and English, light and dark theme
 - Export and import of the configuration, credentials optionally encrypted
 - Update check against the GitHub releases or upload of a firmware file
